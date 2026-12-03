@@ -57,26 +57,20 @@ model_list:
         provider:
           ignore: ["deepseek"]
 
-  # glm-5.2：排除原廠 Z.AI 節點，走第三方節點（保留 require_parameters 維持工具呼叫）
-  - model_name: "z-ai/glm-5.2"
+  # glm-5.4：排除原廠 Z.AI 節點，走第三方節點（保留 require_parameters 維持工具呼叫）
+  - model_name: "z-ai/glm-5.4"
     litellm_params:
-      model: "openrouter/z-ai/glm-5.2"
+      model: "openrouter/z-ai/glm-5.4"
       api_key: "${OPENROUTER_KEY}"
       extra_body:
         provider:
           ignore: ["z-ai"]
           require_parameters: true
 
-  # gpt-5.6-luna：具名登錄供管理 UI 顯示（OpenRouter 最優路由）
-  - model_name: "openai/gpt-5.6-luna"
+  # claude-sonnet-5.5：具名登錄供管理 UI 顯示（OpenRouter 最優路由）
+  - model_name: "anthropic/claude-sonnet-5.5"
     litellm_params:
-      model: "openrouter/openai/gpt-5.6-luna"
-      api_key: "${OPENROUTER_KEY}"
-
-  # claude-sonnet-4.6：具名登錄供管理 UI 顯示（OpenRouter 最優路由）
-  - model_name: "anthropic/claude-sonnet-4.6"
-    litellm_params:
-      model: "openrouter/anthropic/claude-sonnet-4.6"
+      model: "openrouter/anthropic/claude-sonnet-5.5"
       api_key: "${OPENROUTER_KEY}"
 
   # z-ai/* 通配模型維持固定路由至原廠 Z.AI（原生支援 Function Calling）
