@@ -9,13 +9,13 @@ ai中轉站
 - **未登錄的模型直接拒絕**。呼叫不在 `model_list` 的模型會回 `Invalid model name passed in model=… Call /v1/models to view available models for your key.`，需先在 `config.yaml` 登錄並執行 `update_config.sh`。
 - **UI 下拉選單無法手動輸入自訂模型名**。這是 LiteLLM 前端 `MultiSelect` 元件的設計：`allowCustomValues` 預設為 `false`，只有少數欄位（例如 pass through routes）開啟該選項。Models 欄位未開啟，因此輸入框僅供搜尋既有選項。若要新增可選模型，請改用 `config.yaml` 登錄後重啟服務。
 
-目前已登錄的具名模型（2026-12-14 更新，共 6 筆，無通配條目）：
+目前已登錄的具名模型（2026-12-15 更新，共 6 筆，無通配條目）：
 
 - `z-ai/glm-5.3`：純文字模型，**不支援圖片輸入**（直連 OpenRouter 亦回 `No endpoints found that support image input`）。
-- `z-ai/glm-5.3-flash`：**排除**原廠 Z.AI 節點，走第三方節點（原廠節點會擋多模態與工具呼叫參數，且單價較高）；支援圖片輸入。
-- `z-ai/glm-5.4`：**排除**原廠 Z.AI 節點，走第三方節點，並保留 `require_parameters: true` 以維持 Function Calling（2026-12-03 由 glm-5.2 升級取代）；支援圖片輸入。
+- `z-ai/glm-5.3-flash`：以 `provider.zdr: true` 限制僅走零資料留存節點，原廠 Z.AI 節點因保留政策自然被排除；支援圖片輸入。
+- `z-ai/glm-5.4`：以 `provider.zdr: true` 限制僅走零資料留存節點，並保留 `require_parameters: true` 以維持 Function Calling（2026-12-03 由 glm-5.2 升級取代）；支援圖片輸入。
 - `baai/bge-m3`：embedding 模型，供 `mem0.shutokou.cc` 使用。
-- `deepseek/deepseek-v4.1-flash-1017`：排除原廠 DeepSeek 節點（`provider.ignore: ["deepseek"]`），2026-11-10 起放行給 JR、Shor、KZ、YU、River；純文字模型。
+- `deepseek/deepseek-v4.1-flash-1214`：以 `provider.zdr: true` 限制僅走零資料留存節點（原廠 DeepSeek 節點自然被排除），2026-11-10 起放行給 JR、Shor、KZ、YU、River；2026-12-15 由 `deepseek-v4.1-flash-1017` 更名而來（OpenRouter 已無 1017 之外的 1217 slug，1214 為最新日期版）；純文字模型。
 - `anthropic/claude-sonnet-5.5`：具名登錄供管理 UI 顯示，走 OpenRouter 最優路由（2026-12-03 由 claude-sonnet-4.6 升級）；支援圖片輸入。
 
 ## Cline 用戶端的模型清單與圖片能力
@@ -24,7 +24,7 @@ Cline 的 LiteLLM 提供者不讀 `GET /v1/models`，而是抓 `GET /v1/model/in
 
 - **同一台機器可能有多份擴充安裝**：桌面版在 `~/.vscode/extensions/saoudrizwan.claude-dev-<版本>/`，code-server 在 `%LOCALAPPDATA%/code-server/Data/extensions/saoudrizwan.claude-dev-<版本>-universal/`，Remote-SSH/WSL 在 `~/.vscode-server/extensions/`。只改桌面版那份，用瀏覽器開的 code-server 視窗完全不受影響；`patch_cline_model_list.py` 會掃描這三處並逐一處理。
 
-- **清單出現 `openrouter/…` 重複名稱**：解析 `/model/info` 時同時以 `litellm_params.model` 與 `model_name` 建立索引（原始碼片段為 `d[h]=w,p&&(d[p]={...w,id:p,name:p})`），因此 `deepseek/deepseek-v4.1-flash-1017` 與 `openrouter/deepseek/deepseek-v4.1-flash-1017` 會並列顯示。後者是閘道內部的 provider 字串，未登錄為可呼叫名稱，選它必然回 `Invalid model name`。閘道端已驗證乾淨（`/v1/models` 僅 6 筆、`LiteLLM_ProxyModelTable` 0 筆、`config.yaml` 無通配條目），重複完全來自擴充端索引機制。2026-12-14 起改在擴充端去重，不讓使用者選到不可用的 id：
+- **清單出現 `openrouter/…` 重複名稱**：解析 `/model/info` 時同時以 `litellm_params.model` 與 `model_name` 建立索引（原始碼片段為 `d[h]=w,p&&(d[p]={...w,id:p,name:p})`），因此 `deepseek/deepseek-v4.1-flash-1214` 與 `openrouter/deepseek/deepseek-v4.1-flash-1214` 會並列顯示。後者是閘道內部的 provider 字串，未登錄為可呼叫名稱，選它必然回 `Invalid model name`。閘道端已驗證乾淨（`/v1/models` 僅 6 筆、`LiteLLM_ProxyModelTable` 0 筆、`config.yaml` 無通配條目），重複完全來自擴充端索引機制。2026-12-14 起改在擴充端去重，不讓使用者選到不可用的 id：
 
 ```powershell
 python patch_cline_model_list.py --dry-run   # 只印出套用後片段，不寫檔
@@ -50,7 +50,7 @@ python patch_cline_vision_flag.py --dry-run   # 只印出套用後片段，不�
 python patch_cline_vision_flag.py             # 寫入 dist/extension.js，自動備份並以 node --check 驗證
 ```
 
-- **`Images` 顯示的是「當前模式」選取的模型**：`planActSeparateModelsSetting` 為 `true` 時 Plan 與 Act 各自保存一份模型快照。2026-12-14 檢查 `mode` 為 `act`、`actModeLiteLlmModelId` 為 `deepseek/deepseek-v4.1-flash-1017`（純文字），此時面板顯示 `Images: No` 屬正確結果；要看 glm 的 `Yes`，需在該模式把模型換成 `z-ai/glm-5.4` 或 `z-ai/glm-5.3-flash` 後重新選取一次。
+- **`Images` 顯示的是「當前模式」選取的模型**：`planActSeparateModelsSetting` 為 `true` 時 Plan 與 Act 各自保存一份模型快照。2026-12-14 檢查 `mode` 為 `act`、`actModeLiteLlmModelId` 為 `deepseek/deepseek-v4.1-flash-1214`（當時為 1017 版，純文字），此時面板顯示 `Images: No` 屬正確結果；要看 glm 的 `Yes`，需在該模式把模型換成 `z-ai/glm-5.4` 或 `z-ai/glm-5.3-flash` 後重新選取一次。
 
 - **已選模型的資訊會快取在 `~/.cline/data/globalState.json`**：`planModeLiteLlmModelId`、`planModeLiteLlmModelInfo` 等欄位是上次選取當下的快照。若當時選到不可呼叫的 `openrouter/z-ai/glm-5.4`，即使擴充與閘道都修好，UI 仍會沿用舊快照（`supportsImages: false`）顯示 `Images: No`。修法是把 id 改回 `z-ai/glm-5.4`、`supportsImages` 設 `true`（2026-12-14 已直接修正並備份 `globalState.json.bak.<時間戳>`），或重新載入後在 UI 重新選一次模型讓它重新抓 `/model/info`。
 - `~/.cline/data/settings/models.json` 是 OpenAI Compatible 等提供者的自訂模型註冊表，欄位為 `name`、`capabilities`、`supportsVision`；該檔的 `supportsVision` 未設定時，UI 同樣視為不支援圖片。若日後改用 OpenAI Compatible 提供者，需一併補上。
@@ -68,22 +68,24 @@ python patch_cline_vision_flag.py             # 寫入 dist/extension.js，自�
 - 2026-11-25：Shor 的 glm-5.3 移除。
 - 2026-12-03：JR、KZ、YU 額外放行 `z-ai/glm-5.4`；Shor 的 `z-ai/glm-5.2` 升級為 `z-ai/glm-5.4`、`openai/gpt-5.6-luna` 淘汰移除、`anthropic/claude-sonnet-4.6` 升級為 `anthropic/claude-sonnet-5.5`。
 - 2026-12-14：River 權限與額度比照 YU（同三模型、rpm 30、預算金額與 24h 週期以 YU 為準）；`stk-clock` 服務帳號無調用權限，`max_budget` 設為 0。
+- 2026-12-15：基層額度統一為每日 10（`River` 由 20 下調至 10，`JR`、`YU` 原即 10）；`KZ` 先降為 10 後依指示回復 20；`Shor` 維持 50；`shor_pba_bot`、`mem0.shutokou.cc` 維持 10、`stk-clock` 維持 0。
+- 2026-12-15：全員白名單的 `deepseek/deepseek-v4.1-flash-1017` 換發為 `deepseek/deepseek-v4.1-flash-1214`（OpenRouter 無 1217 slug，1214 為最新日期版）；同時新增測試金鑰 `TEST`（白名單、額度、rpm 與基層相同），驗證完畢後刪除。
 
 金鑰額度同步（`update_key_quotas.py`）：
 
-- `River` 以 `YU` 的現值為來源，透過 `/key/list?key_alias=YU&return_full_object=true` 取得 `models`、`rpm_limit`、`max_budget`、`budget_duration` 後寫入（同步前須把 `update_key_quotas.py` 的 `SOURCE_ALIAS` 指向 `YU`），YU 日後調整額度時 River 可一併跟隨。
+- `River` 以 `YU` 的現值為來源，透過 `/key/list?key_alias=YU&return_full_object=true` 取得 `models`、`rpm_limit`、`max_budget`、`budget_duration` 後寫入（同步前須把 `update_key_quotas.py` 的 `SOURCE_ALIAS` 指向 `YU`）。2026-12-15 起 River 額度已獨立固定為每日 10，與 YU 同值，僅在調整 YU 時才需重新同步。
 - `stk-clock` 的 `models` 為空集合，LiteLLM 判定 `len(models) == 0` 即「全模型放行」，因此只有 `max_budget=0` 能封鎖。預算檢查只在 LLM 路由（`RouteChecks.is_llm_api_route`）執行，該金鑰的 `/key/list`、`/key/generate` 等管理路由不受影響。
-- 主密鑰以環境變數 `AIGW_MASTER_KEY` 提供，未設定時才回退讀取 `/tmp/mk.txt`；`--dry-run` 僅顯示計畫不寫入。
+- 主密鑰以環境變數 `AIGW_MASTER_KEY` 提供，未設定時才回退讀取 `/tmp/mk.txt`；`--dry-run` 僅顯示計畫不寫入。若兩者皆不存在，主機上的密鑰只存在於容器環境 `LITELLM_MASTER_KEY`，可於腳本內以 `docker exec litellm-proxy printenv LITELLM_MASTER_KEY` 取值（不得印出內容）。
 
 新增或修改具名模型後，執行 `update_config.sh` 重新套用並重啟服務。
 
 ## 路由控制（OpenRouter provider 指定）
 
-OpenRouter 的 `provider` 區塊只認 **provider slug**（`z-ai`、`deepseek`、`wafer`…），不是模型作者名稱，也不是節點顯示名稱。LiteLLM 需寫在 `litellm_params.extra_body.provider` 才會原樣透傳：
+OpenRouter 的 `provider` 區塊只認 **provider slug**（`z-ai`、`deepseek`、`wafer`…）或偏好參數，不是模型作者名稱，也不是節點顯示名稱。LiteLLM 需寫在 `litellm_params.extra_body.provider` 才會原樣透傳：
 
-- 只想用原廠：`order: ["z-ai"]` + `require_parameters: true`。
-- 只想排除原廠：`ignore: ["z-ai"]`；其他節點由 OpenRouter 依價格與可用性自動挑選。
-- `allow_fallbacks` 未設定時預設為 `true`，`ignore` 搭配它才能在被排除節點之外自動換手。
+- **2026-12-15 起改用 ZDR 限制路由**：`zdr: true` 只放行零資料留存（Zero Data Retention）節點，原廠 DeepSeek／Z.AI 節點因保留政策自然被排除，不必再逐版維護 `ignore` slug 清單。目前 `z-ai/glm-5.3`、`z-ai/glm-5.3-flash`、`z-ai/glm-5.4`、`deepseek/deepseek-v4.1-flash-1214` 均設 `zdr: true`（glm 兩版保留 `require_parameters: true` 維持工具呼叫）。欄位定義見 https://openrouter.ai/docs/guides/routing/provider-selection#zero-data-retention-enforcement。
+- 2026-12-15 實測（generation id 回查 `provider_name`）：`glm-5.3 → InferenceNet`、`glm-5.3-flash → Relace`、`glm-5.4 → Modal`、`deepseek-1214 → Inferact vLLM`，全部為第三方節點，無原廠落點。
+- 其他慣例：只想用原廠用 `order: ["z-ai"]` + `require_parameters: true`；只想排除特定節點用 `ignore: ["slug"]`；`allow_fallbacks` 未設定時預設 `true`。
 
 調整路由可直接用腳本改檔（會自動備份成 `config.yaml.bak.<時間戳>`）：
 
@@ -96,5 +98,6 @@ docker restart litellm-proxy
 ## 驗證工具
 
 - `check_glm_routing.py`：送出極短請求，再用 generation id 向 OpenRouter 查 `provider_name`，確認實際落點與成本。金鑰一律遮罩輸出。
-- `smoke_tool_call.py`：對具名模型各送一筆帶 `tools` 的請求，確認 `finish_reason=tool_calls`，用來驗證 `provider.ignore` 之後 Function Calling 仍正常。
+- `smoke_tool_call.py`：對具名模型各送一筆帶 `tools` 的請求，確認 `finish_reason=tool_calls`，用來驗證 `provider.zdr` 之後 Function Calling 仍正常（2026-12-15 以 TEST 金鑰實測 `glm-5.3-flash → Fireworks`、`deepseek-1214 → Relace`、`glm-5.4 → Modal` 全數通過）。
+
 

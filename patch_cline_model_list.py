@@ -3,8 +3,8 @@
 # 背景：Cline 的 LiteLLM 提供者（dist/extension.js 的 Gmn.litellm）解析 GET /v1/model/info 時，
 #       會同時以 model_name 與 litellm_params.model 兩個鍵建立索引：
 #         d[h]=w, p&&(d[p]={...w,id:p,name:p})
-#       於是 `deepseek/deepseek-v4.1-flash-1017`（model_name）與
-#       `openrouter/deepseek/deepseek-v4.1-flash-1017`（litellm_params.model）會並列在下拉選單，
+#       於是 `deepseek/deepseek-v4.1-flash-1214`（model_name）與
+#       `openrouter/deepseek/deepseek-v4.1-flash-1214`（litellm_params.model）會並列在下拉選單，
 #       後者閘道未登錄，選了必定回 `Invalid model name`。
 # 作法：在組完索引後刪除「去掉第一段前綴後仍有同名項目」的鍵，只留下 model_name 版本。
 # 影響範圍：只動這一支擴充的 dist/extension.js；擴充更新會產生新版本目錄，需重跑本腳本。

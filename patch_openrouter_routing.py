@@ -1,11 +1,15 @@
 #!/usr/bin/env python3
-# 修改 litellm 的 config.yaml：讓三個具名模型明確排除原廠節點
-#   z-ai/glm-5.3                  -> provider.ignore: ["z-ai"]（移除 order: ["z-ai"]）
-#   z-ai/glm-5.3-flash            -> provider.ignore: ["z-ai"]
-#   deepseek/deepseek-v4.1-flash-1017 -> provider.ignore: ["deepseek"]
+# 修改 litellm 的 config.yaml：以 OpenRouter 的 ZDR（零資料留存）參數限制路由，
+# 取代過去逐一把原廠節點寫進 ignore 清單的做法。
+#   z-ai/glm-5.3             -> provider.zdr: true（保留 require_parameters）
+#   z-ai/glm-5.3-flash       -> provider.zdr: true
+#   z-ai/glm-5.4             -> provider.zdr: true（保留 require_parameters）
+#   deepseek/deepseek-v4.1-flash-1017 -> 更名為 ...-1214 並改為 provider.zdr: true
+# zdr 只放行零留存節點，原廠 DeepSeek／Z.AI 會因保留政策自然被排除，
+# 不必再維護 ignore slug 清單。官方文件：
+# https://openrouter.ai/docs/guides/routing/provider-selection#zero-data-retention-enforcement
+# （欄位為 provider.zdr，boolean；可與 require_parameters 併用）
 # 先用 --dry-run 預覽差異，正式寫入時自動備份成 config.yaml.bak.<timestamp>。
-# OpenRouter 官方文件：provider.order / provider.ignore / provider.only 都吃 provider slug
-# （z-ai、deepseek），見 https://openrouter.ai/docs/features/provider-routing
 import re
 import shutil
 import sys
@@ -13,44 +17,38 @@ import time
 
 CONFIG = "/opt/litellm-proxy/config.yaml"
 
-# 註解更新（註解行位於 model_name 之前，必須在全檔層級替換）
+OLD_MODEL = "deepseek/deepseek-v4.1-flash-1017"
+NEW_MODEL = "deepseek/deepseek-v4.1-flash-1214"
+
+# 註解位於 model_name 之前，屬區塊外，需在全檔層級替換
 COMMENTS = [
     (
-        "  # z-ai 旗艦版：固定路由至原廠 Z.AI（原生支援 Function Calling）",
         "  # z-ai 旗艦版：排除原廠 Z.AI 節點，改走第三方節點（保留 require_parameters 以維持工具呼叫）",
+        "  # z-ai 旗艦版：以 ZDR 參數限制僅走零留存節點（保留 require_parameters 以維持工具呼叫）",
     ),
     (
-        "  # glm-5.3-flash 開放 OpenRouter 最划算路由（第三方節點較便宜，多模態低成本版）",
         "  # glm-5.3-flash：排除原廠 Z.AI 節點，走第三方節點（多模態低成本版）",
+        "  # glm-5.3-flash：以 ZDR 參數限制僅走零留存節點（多模態低成本版）",
     ),
     (
-        "  # z-ai 系列其餘模型固定路由至原廠 Z.AI（原生支援 Function Calling）",
-        "  # z-ai/* 通配模型維持固定路由至原廠 Z.AI（原生支援 Function Calling）",
-    ),
-    (
-        "  # deepseek V4.1 Flash（1017 版）：具名登錄，使管理 UI 模型下拉選單可選",
         "  # deepseek V4.1 Flash（1017 版）：具名登錄，且排除原廠 DeepSeek 節點",
+        "  # deepseek V4.1 Flash（1214 版）：具名登錄，且以 ZDR 參數限制僅走零留存節點",
+    ),
+    (
+        "  # glm-5.4：排除原廠 Z.AI 節點，走第三方節點（保留 require_parameters 維持工具呼叫）",
+        "  # glm-5.4：以 ZDR 參數限制僅走零留存節點（保留 require_parameters 維持工具呼叫）",
     ),
 ]
 
-# 每個目標：model_name、要移除的 provider 設定行、要插入的 provider 區塊
-TARGETS = [
-    {
-        "model": "z-ai/glm-5.3",
-        "drop_lines": ['          order: ["z-ai"]'],
-        "new_provider": ['          ignore: ["z-ai"]'],
-    },
-    {
-        "model": "z-ai/glm-5.3-flash",
-        "drop_lines": [],
-        "new_provider": ['          ignore: ["z-ai"]'],
-    },
-    {
-        "model": "deepseek/deepseek-v4.1-flash-1017",
-        "drop_lines": [],
-        "new_provider": ['          ignore: ["deepseek"]'],
-    },
+# 要改成 zdr 的模型（含更名後的 deepseek）
+ZDR_MODELS = [
+    "z-ai/glm-5.3",
+    "z-ai/glm-5.3-flash",
+    "z-ai/glm-5.4",
+    NEW_MODEL,
 ]
+
+IGNORE_RE = re.compile(r"^\s+ignore:\s*\[")
 
 
 def block_bounds(lines, model):
@@ -72,54 +70,64 @@ def block_bounds(lines, model):
     return start, end
 
 
-def patch(lines, target, dry_run):
-    start, end = block_bounds(lines, target["model"])
+def rename_model(lines, dry_run):
+    """把舊版 deepseek 的 model_name 與 litellm_params.model 一併更名。"""
+    changed = False
+    for idx, line in enumerate(lines):
+        if OLD_MODEL in line:
+            if dry_run:
+                print("  ~ 更名: %s -> %s" % (OLD_MODEL, NEW_MODEL))
+            lines[idx] = line.replace(OLD_MODEL, NEW_MODEL)
+            changed = True
+    if not changed:
+        print("  = 已無 %s（略過更名）" % OLD_MODEL)
+    return lines, changed
+
+
+def apply_zdr(lines, model, dry_run):
+    """移除 ignore 清單，改為 provider.zdr: true；保留 require_parameters 等既有設定。"""
+    start, end = block_bounds(lines, model)
     if start is None:
-        print("SKIP（找不到模型區塊）:", target["model"])
+        print("  ! 找不到模型區塊（略過）:", model)
         return lines, False
 
     block = lines[start:end]
-    changed = False
+    if any(re.match(r"^\s+zdr:\s*true", line) for line in block):
+        print("  = 已有 zdr 設定（略過）:", model)
+        return lines, False
 
-    # 1) 移除舊的 order 行
-    for drop in target["drop_lines"]:
-        if drop in block:
-            pos = start + block.index(drop)
+    ignore_idx = [i for i in range(start, end) if IGNORE_RE.match(lines[i])]
+    if ignore_idx:
+        first = ignore_idx[0]
+        for idx in reversed(ignore_idx):
             if dry_run:
-                print("  - 移除: %s" % drop.strip())
-            del lines[pos]
-            changed = True
-            block = lines[start:end]
-
-    # 3) 已有 provider.ignore 就不重複插入
-    if any("ignore:" in l for l in block):
-        print("  已存在 ignore 設定，略過:", target["model"])
-        return lines, changed
-
-    # 4) 既有 provider: 區塊（保留 require_parameters 等設定）直接補 ignore
-    provider_pos = None
-    for idx in range(start, end):
-        if lines[idx].strip() == "provider:":
-            provider_pos = idx
-            break
-    if provider_pos is not None:
-        for line in target["new_provider"]:
-            if dry_run:
-                print("  + 插入(provider 內): %s" % line.strip())
-            lines.insert(provider_pos + 1, line)
-            provider_pos += 1
+                print("  - 移除: %s" % lines[idx].strip())
+            del lines[idx]
+            if idx < first:
+                first -= 1
+        if dry_run:
+            print("  + 插入: zdr: true")
+        lines.insert(first, "          zdr: true")
         return lines, True
 
-    # 5) 沒有 provider 區塊：接在 api_key 行之後插入完整 extra_body
+    # 沒有 ignore 但有 provider 區塊：直接補 zdr
+    for idx in range(start, end):
+        if lines[idx].strip() == "provider:":
+            if dry_run:
+                print("  + 插入(provider 內): zdr: true")
+            lines.insert(idx + 1, "          zdr: true")
+            return lines, True
+
+    # 完全沒有 provider 區塊：接在 api_key 行之後補上 extra_body
     insert_at = None
     for idx in range(start, end):
         if lines[idx].strip().startswith("api_key:"):
             insert_at = idx + 1
     if insert_at is None:
-        print("SKIP（找不到 api_key 行）:", target["model"])
-        return lines, changed
+        print("  ! 找不到 api_key 行（略過）:", model)
+        return lines, False
 
-    new_lines = ["      extra_body:", "        provider:"] + target["new_provider"]
+    new_lines = ["      extra_body:", "        provider:", "          zdr: true"]
     if dry_run:
         for line in new_lines:
             print("  + 插入: %s" % line.strip())
@@ -129,7 +137,6 @@ def patch(lines, target, dry_run):
 
 
 def apply_comments(lines, dry_run):
-    """全檔層級替換過時註解（註解行位於 model_name 之上，不在 model 區塊內）。"""
     changed = False
     for old, new in COMMENTS:
         if old not in lines:
@@ -143,31 +150,8 @@ def apply_comments(lines, dry_run):
     return lines, changed
 
 
-def relocate_wildcard_comment(lines, dry_run):
-    """把 z-ai/* 的說明註解移到通配模型區塊正上方（原檔誤放在 deepseek 區塊上方）。"""
-    comment = "  # z-ai/* 通配模型維持固定路由至原廠 Z.AI（原生支援 Function Calling）"
-    if comment not in lines:
-        print("  ! 通配註解未命中（略過）")
-        return lines, False
-    idx = lines.index(comment)
-    target = None
-    for i, line in enumerate(lines):
-        if line.strip() == '- model_name: "z-ai/*"':
-            target = i
-            break
-    if target is None:
-        print("  ! 找不到 z-ai/* 區塊（略過）")
-        return lines, False
-    if target == idx + 1:
-        print("  = 通配註解位置已正確")
-        return lines, False
-    if dry_run:
-        print("  > 移動註解至 z-ai/* 區塊上方")
-    del lines[idx]
-    if target > idx:
-        target -= 1
-    lines.insert(target, comment)
-    return lines, True
+def mask(line):
+    return re.sub(r'(api_key:\s*")[^"]+', r"\1***MASKED***", line)
 
 
 def main() -> int:
@@ -178,12 +162,14 @@ def main() -> int:
     print("模式:", "DRY-RUN（不寫檔）" if dry_run else "寫入")
     print("\n=== 註解 ===")
     lines, comment_changed = apply_comments(lines, dry_run)
-    lines, moved = relocate_wildcard_comment(lines, dry_run)
 
-    changed_any = comment_changed or moved
-    for target in TARGETS:
-        print("\n=== %s ===" % target["model"])
-        lines, changed = patch(lines, target, dry_run)
+    print("\n=== 更名 %s -> %s ===" % (OLD_MODEL, NEW_MODEL))
+    lines, rename_changed = rename_model(lines, dry_run)
+
+    changed_any = comment_changed or rename_changed
+    for model in ZDR_MODELS:
+        print("\n=== %s ===" % model)
+        lines, changed = apply_zdr(lines, model, dry_run)
         changed_any = changed_any or changed
 
     if not changed_any:
@@ -191,13 +177,16 @@ def main() -> int:
         return 0
 
     if dry_run:
-        print("\n--- 變更後內容預覽（api_key 已遮罩）---")
+        print("\n--- 變更後 model_list 預覽（api_key 已遮罩）---")
         for line in lines:
-            print(re.sub(r'(api_key:\s*")[^"]+', r"\1***MASKED***", line))
+            if line.startswith("general_settings:"):
+                break
+            print(mask(line))
         return 0
 
     backup = "%s.bak.%s" % (CONFIG, time.strftime("%Y%m%d%H%M%S"))
     shutil.copy2(CONFIG, backup)
+    # 原地寫入（不使用 os.replace），維持 bind mount 的 inode
     with open(CONFIG, "w", encoding="utf-8") as fh:
         fh.write("\n".join(lines) + "\n")
     print("\n已備份:", backup)
