@@ -17,8 +17,9 @@ fi
 
 cat <<EOF > "${NEW_CFG}"
 model_list:
-  # 具名模型必須明確列出，否則管理 UI 的 Models 下拉選單不會顯示
-  # （/v1/models 僅回傳具名 model_name，通配項 z-ai/* 與 * 會被排除）
+  # 僅登錄具名模型：LiteLLM 會把 * 與 z-ai/* 這類通配條目在 /v1/models 與管理 UI
+  # 展開成 openrouter/…、z-ai/… 的合成名稱，而那些名稱實際不可呼叫，
+  # 且沒有設定可關閉展開。因此改為只保留可呼叫的具名項目。
 
   # z-ai 旗艦版：排除原廠 Z.AI 節點，改走第三方節點（保留 require_parameters 以維持工具呼叫）
   - model_name: "z-ai/glm-5.3"
@@ -71,22 +72,6 @@ model_list:
   - model_name: "anthropic/claude-sonnet-5.5"
     litellm_params:
       model: "openrouter/anthropic/claude-sonnet-5.5"
-      api_key: "${OPENROUTER_KEY}"
-
-  # z-ai/* 通配模型維持固定路由至原廠 Z.AI（原生支援 Function Calling）
-  - model_name: "z-ai/*"
-    litellm_params:
-      model: "openrouter/z-ai/*"
-      api_key: "${OPENROUTER_KEY}"
-      extra_body:
-        provider:
-          order: ["z-ai"]
-          require_parameters: true
-
-  # 其餘模型維持萬用透傳
-  - model_name: "*"
-    litellm_params:
-      model: "openrouter/*"
       api_key: "${OPENROUTER_KEY}"
 
 general_settings:

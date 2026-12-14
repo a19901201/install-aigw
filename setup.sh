@@ -34,8 +34,9 @@ chmod 600 "${KEY_FILE}"
 echo "=== 2. 建立 LiteLLM 安全透傳設定檔 ==="
 cat <<EOF > "${PROJECT_DIR}/config.yaml"
 model_list:
-  # 具名模型必須明確列出，否則管理 UI 的 Models 下拉選單不會顯示
-  # （/v1/models 僅回傳具名 model_name，通配項 z-ai/* 與 * 會被排除）
+  # 僅登錄具名模型：LiteLLM 會把 * 與 z-ai/* 通配條目在 /v1/models 與管理 UI
+  # 展開成 openrouter/…、z-ai/… 的合成名稱，這些名稱實際不可呼叫，
+  # 且沒有設定可關閉展開，因此不採用通配條目。
   # z-ai 旗艦版：固定路由至原廠 Z.AI（原生支援 Function Calling）
   - model_name: "z-ai/glm-5.3"
     litellm_params:
@@ -60,22 +61,6 @@ model_list:
       api_key: "${OPENROUTER_KEY}"
       mode: embedding
       input_cost_per_token: 0.00000001
-
-  # z-ai 系列其餘模型固定路由至原廠 Z.AI
-  - model_name: "z-ai/*"
-    litellm_params:
-      model: "openrouter/z-ai/*"
-      api_key: "${OPENROUTER_KEY}"
-      extra_body:
-        provider:
-          order: ["z-ai"]
-          require_parameters: true
-
-  # 其餘模型維持萬用透傳
-  - model_name: "*"
-    litellm_params:
-      model: "openrouter/*"
-      api_key: "${OPENROUTER_KEY}"
 
 general_settings:
   database_url: "postgresql://litellm:${DB_PASSWORD}@db:5432/litellm"

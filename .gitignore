@@ -8,5 +8,7 @@ deny_test.sh
 __pycache__/
 add_deepseek_model.py
 update_keys.py
+update_key_quotas.py
 keys_report.py
 check_glm_routing.py
+_aigw_*
