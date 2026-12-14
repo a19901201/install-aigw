@@ -3,10 +3,10 @@
 # 確保原廠節點（Z.AI、DeepSeek）不會被選中。
 #   z-ai/glm-5.3             -> provider.zdr: true + provider.ignore: ["z-ai"]（保留 require_parameters）
 #   z-ai/glm-5.3-flash       -> provider.zdr: true + provider.ignore: ["z-ai"]
-#   z-ai/glm-5.4             -> provider.zdr: true + provider.ignore: ["z-ai"]（保留 require_parameters）
 #   deepseek/deepseek-v4.1-flash-1214 -> provider.zdr: true + provider.ignore: ["deepseek"]
+#   deepseek/deepseek-v4.1-flash-1017 -> provider.zdr: true + provider.ignore: ["deepseek"]（1214 備用部署）
 # 第一層：zdr 只放行零資料留存節點；第二層：ignore 明確排除原廠 slug。
-# 另可把舊名 deepseek-v4.1-flash-1017 就地更名為 1214（已更名時會略過）。
+# google/gemini-4-hydrogen 改鎖定 Google AI Studio Flex（不啟用 ZDR），由 migrate_gemini_flex.py 維護。
 # 先用 --dry-run 預覽差異，正式寫入時自動備份成 config.yaml.bak.<timestamp>。
 # OpenRouter 欄位定義：
 # https://openrouter.ai/docs/guides/routing/provider-selection#zero-data-retention-enforcement
@@ -17,35 +17,12 @@ import time
 
 CONFIG = "/opt/litellm-proxy/config.yaml"
 
-OLD_MODEL = "deepseek/deepseek-v4.1-flash-1017"
-NEW_MODEL = "deepseek/deepseek-v4.1-flash-1214"
-
-# 註解位於 model_name 之前，屬區塊外，需在全檔層級替換
-COMMENTS = [
-    (
-        "  # z-ai 旗艦版：以 ZDR 參數限制僅走零留存節點（保留 require_parameters 以維持工具呼叫）",
-        "  # z-ai 旗艦版：ZDR 參數＋ignore 原廠 Z.AI 節點（雙重保險，保留 require_parameters 以維持工具呼叫）",
-    ),
-    (
-        "  # glm-5.3-flash：以 ZDR 參數限制僅走零留存節點（多模態低成本版）",
-        "  # glm-5.3-flash：ZDR 參數＋ignore 原廠 Z.AI 節點（雙重保險，多模態低成本版）",
-    ),
-    (
-        "  # deepseek V4.1 Flash（1214 版）：具名登錄，且以 ZDR 參數限制僅走零留存節點",
-        "  # deepseek V4.1 Flash（1214 版）：具名登錄，ZDR 參數＋ignore 原廠 DeepSeek 節點（雙重保險）",
-    ),
-    (
-        "  # glm-5.4：以 ZDR 參數限制僅走零留存節點（保留 require_parameters 維持工具呼叫）",
-        "  # glm-5.4：ZDR 參數＋ignore 原廠 Z.AI 節點（雙重保險，保留 require_parameters 維持工具呼叫）",
-    ),
-]
-
 # 模型 -> 要排除的原廠 provider slug
 ROUTING = {
     "z-ai/glm-5.3": "z-ai",
     "z-ai/glm-5.3-flash": "z-ai",
-    "z-ai/glm-5.4": "z-ai",
-    NEW_MODEL: "deepseek",
+    "deepseek/deepseek-v4.1-flash-1214": "deepseek",
+    "deepseek/deepseek-v4.1-flash-1017": "deepseek",
 }
 
 ZDR_LINE = "          zdr: true"
@@ -68,24 +45,14 @@ def block_bounds(lines, model):
     end = len(lines)
     for idx in range(start + 1, len(lines)):
         stripped = lines[idx]
-        if stripped.startswith("  - model_name:") or stripped.startswith("general_settings:"):
+        if (
+            stripped.startswith("  - model_name:")
+            or stripped.startswith("general_settings:")
+            or stripped.startswith("router_settings:")
+        ):
             end = idx
             break
     return start, end
-
-
-def rename_model(lines, dry_run):
-    """把舊版 deepseek 的 model_name 與 litellm_params.model 一併更名。"""
-    changed = False
-    for idx, line in enumerate(lines):
-        if OLD_MODEL in line:
-            if dry_run:
-                print("  ~ 更名: %s -> %s" % (OLD_MODEL, NEW_MODEL))
-            lines[idx] = line.replace(OLD_MODEL, NEW_MODEL)
-            changed = True
-    if not changed:
-        print("  = 已無 %s（略過更名）" % OLD_MODEL)
-    return lines, changed
 
 
 def apply_routing(lines, model, slug, dry_run):
@@ -140,20 +107,6 @@ def apply_routing(lines, model, slug, dry_run):
     return lines, True
 
 
-def apply_comments(lines, dry_run):
-    changed = False
-    for old, new in COMMENTS:
-        if old not in lines:
-            print("  ! 註解未命中（略過）: %s" % old.strip())
-            continue
-        pos = lines.index(old)
-        if dry_run:
-            print("  ~ 註解: %s" % new.strip())
-        lines[pos] = new
-        changed = True
-    return lines, changed
-
-
 def mask(line):
     return re.sub(r'(api_key:\s*")[^"]+', r"\1***MASKED***", line)
 
@@ -164,13 +117,7 @@ def main() -> int:
         lines = fh.read().splitlines()
 
     print("模式:", "DRY-RUN（不寫檔）" if dry_run else "寫入")
-    print("\n=== 註解 ===")
-    lines, comment_changed = apply_comments(lines, dry_run)
-
-    print("\n=== 更名 %s -> %s ===" % (OLD_MODEL, NEW_MODEL))
-    lines, rename_changed = rename_model(lines, dry_run)
-
-    changed_any = comment_changed or rename_changed
+    changed_any = False
     for model, slug in ROUTING.items():
         print("\n=== %s（ignore: %s）===" % (model, slug))
         lines, changed = apply_routing(lines, model, slug, dry_run)

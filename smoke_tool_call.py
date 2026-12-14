@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# 煙霧測試：對三個模型送 function calling 請求，確認改為 provider.zdr 之後工具呼叫仍正常。
+# 煙霧測試：對各模型送 function calling 請求，確認路由限制（zdr＋ignore、Flex 鎖定）之後工具呼叫仍正常。
 # 只印 finish_reason 與 tool_calls 名稱，不輸出任何金鑰。
 import json
 import subprocess
@@ -10,6 +10,8 @@ MODELS = [
     "z-ai/glm-5.3",
     "z-ai/glm-5.3-flash",
     "deepseek/deepseek-v4.1-flash-1214",
+    "deepseek/deepseek-v4.1-flash-1017",
+    "google/gemini-4-hydrogen",
 ]
 
 TOOL = [

@@ -15,8 +15,9 @@ CONFIG = "/opt/litellm-proxy/config.yaml"
 MODELS = [
     "z-ai/glm-5.3",
     "z-ai/glm-5.3-flash",
-    "z-ai/glm-5.4",
     "deepseek/deepseek-v4.1-flash-1214",
+    "deepseek/deepseek-v4.1-flash-1017",
+    "google/gemini-4-hydrogen",
     "anthropic/claude-sonnet-5.5",
 ]
 
