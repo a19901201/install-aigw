@@ -18,6 +18,8 @@ ai中轉站
 - `deepseek/deepseek-v4.1-flash-1214`：以 `provider.zdr: true` ＋ `provider.ignore: ["deepseek"]` 雙重限制僅走第三方零資料留存節點，2026-11-10 起放行給 JR、Shor、KZ、YU、River；2026-12-15 由 `deepseek-v4.1-flash-1017` 更名而來（OpenRouter 已無 1017 之外的 1217 slug，1214 為最新日期版）；純文字模型。
 - `anthropic/claude-sonnet-5.5`：具名登錄供管理 UI 顯示，走 OpenRouter 最優路由（2026-12-03 由 claude-sonnet-4.6 升級）；支援圖片輸入。
 
+上述 5 個對話模型的 `model_info` 均設 `max_input_tokens: 200000`、`max_output_tokens: 65536`（2026-12-15 以 `patch_model_tokens.py` 寫入並重啟，`/model/info` 已確認回傳；embedding 模型 `baai/bge-m3` 不適用）。
+
 ## Cline 用戶端的模型清單與圖片能力
 
 Cline 的 LiteLLM 提供者不讀 `GET /v1/models`，而是抓 `GET /v1/model/info`（失敗才退回 `/model/info`），分支位於 `dist/extension.js` 的 `Gmn={litellm:…}` 對照表。2026-12-14 以擴充 4.1.28 追查後，兩個現象的成因如下：
