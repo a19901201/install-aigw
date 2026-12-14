@@ -69,7 +69,7 @@ python patch_cline_vision_flag.py             # 寫入 dist/extension.js，自�
 - 2026-12-03：JR、KZ、YU 額外放行 `z-ai/glm-5.4`；Shor 的 `z-ai/glm-5.2` 升級為 `z-ai/glm-5.4`、`openai/gpt-5.6-luna` 淘汰移除、`anthropic/claude-sonnet-4.6` 升級為 `anthropic/claude-sonnet-5.5`。
 - 2026-12-14：River 權限與額度比照 YU（同三模型、rpm 30、預算金額與 24h 週期以 YU 為準）；`stk-clock` 服務帳號無調用權限，`max_budget` 設為 0。
 - 2026-12-15：基層額度統一為每日 10（`River` 由 20 下調至 10，`JR`、`YU` 原即 10）；`KZ` 先降為 10 後依指示回復 20；`Shor` 維持 50；`shor_pba_bot`、`mem0.shutokou.cc` 維持 10、`stk-clock` 維持 0。
-- 2026-12-15：全員白名單的 `deepseek/deepseek-v4.1-flash-1017` 換發為 `deepseek/deepseek-v4.1-flash-1214`（OpenRouter 無 1217 slug，1214 為最新日期版）；同時新增測試金鑰 `TEST`（白名單、額度、rpm 與基層相同），驗證完畢後刪除。
+- 2026-12-15：全員白名單的 `deepseek/deepseek-v4.1-flash-1017` 換發為 `deepseek/deepseek-v4.1-flash-1214`（OpenRouter 無 1217 slug，1214 為最新日期版）；同時新增測試金鑰 `TEST`（白名單、額度、rpm 與基層相同），已於同日驗證完成後刪除。
 
 金鑰額度同步（`update_key_quotas.py`）：
 
