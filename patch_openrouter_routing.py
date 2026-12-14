@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
-# 修改 litellm 的 config.yaml：以 OpenRouter 的 ZDR（零資料留存）參數限制路由，
-# 取代過去逐一把原廠節點寫進 ignore 清單的做法。
-#   z-ai/glm-5.3             -> provider.zdr: true（保留 require_parameters）
-#   z-ai/glm-5.3-flash       -> provider.zdr: true
-#   z-ai/glm-5.4             -> provider.zdr: true（保留 require_parameters）
-#   deepseek/deepseek-v4.1-flash-1017 -> 更名為 ...-1214 並改為 provider.zdr: true
-# zdr 只放行零留存節點，原廠 DeepSeek／Z.AI 會因保留政策自然被排除，
-# 不必再維護 ignore slug 清單。官方文件：
-# https://openrouter.ai/docs/guides/routing/provider-selection#zero-data-retention-enforcement
-# （欄位為 provider.zdr，boolean；可與 require_parameters 併用）
+# 修改 litellm 的 config.yaml：以「ZDR 參數 + ignore 清單」雙重限制路由，
+# 確保原廠節點（Z.AI、DeepSeek）不會被選中。
+#   z-ai/glm-5.3             -> provider.zdr: true + provider.ignore: ["z-ai"]（保留 require_parameters）
+#   z-ai/glm-5.3-flash       -> provider.zdr: true + provider.ignore: ["z-ai"]
+#   z-ai/glm-5.4             -> provider.zdr: true + provider.ignore: ["z-ai"]（保留 require_parameters）
+#   deepseek/deepseek-v4.1-flash-1214 -> provider.zdr: true + provider.ignore: ["deepseek"]
+# 第一層：zdr 只放行零資料留存節點；第二層：ignore 明確排除原廠 slug。
+# 另可把舊名 deepseek-v4.1-flash-1017 就地更名為 1214（已更名時會略過）。
 # 先用 --dry-run 預覽差異，正式寫入時自動備份成 config.yaml.bak.<timestamp>。
+# OpenRouter 欄位定義：
+# https://openrouter.ai/docs/guides/routing/provider-selection#zero-data-retention-enforcement
 import re
 import shutil
 import sys
@@ -23,32 +23,36 @@ NEW_MODEL = "deepseek/deepseek-v4.1-flash-1214"
 # 註解位於 model_name 之前，屬區塊外，需在全檔層級替換
 COMMENTS = [
     (
-        "  # z-ai 旗艦版：排除原廠 Z.AI 節點，改走第三方節點（保留 require_parameters 以維持工具呼叫）",
         "  # z-ai 旗艦版：以 ZDR 參數限制僅走零留存節點（保留 require_parameters 以維持工具呼叫）",
+        "  # z-ai 旗艦版：ZDR 參數＋ignore 原廠 Z.AI 節點（雙重保險，保留 require_parameters 以維持工具呼叫）",
     ),
     (
-        "  # glm-5.3-flash：排除原廠 Z.AI 節點，走第三方節點（多模態低成本版）",
         "  # glm-5.3-flash：以 ZDR 參數限制僅走零留存節點（多模態低成本版）",
+        "  # glm-5.3-flash：ZDR 參數＋ignore 原廠 Z.AI 節點（雙重保險，多模態低成本版）",
     ),
     (
-        "  # deepseek V4.1 Flash（1017 版）：具名登錄，且排除原廠 DeepSeek 節點",
         "  # deepseek V4.1 Flash（1214 版）：具名登錄，且以 ZDR 參數限制僅走零留存節點",
+        "  # deepseek V4.1 Flash（1214 版）：具名登錄，ZDR 參數＋ignore 原廠 DeepSeek 節點（雙重保險）",
     ),
     (
-        "  # glm-5.4：排除原廠 Z.AI 節點，走第三方節點（保留 require_parameters 維持工具呼叫）",
         "  # glm-5.4：以 ZDR 參數限制僅走零留存節點（保留 require_parameters 維持工具呼叫）",
+        "  # glm-5.4：ZDR 參數＋ignore 原廠 Z.AI 節點（雙重保險，保留 require_parameters 維持工具呼叫）",
     ),
 ]
 
-# 要改成 zdr 的模型（含更名後的 deepseek）
-ZDR_MODELS = [
-    "z-ai/glm-5.3",
-    "z-ai/glm-5.3-flash",
-    "z-ai/glm-5.4",
-    NEW_MODEL,
-]
+# 模型 -> 要排除的原廠 provider slug
+ROUTING = {
+    "z-ai/glm-5.3": "z-ai",
+    "z-ai/glm-5.3-flash": "z-ai",
+    "z-ai/glm-5.4": "z-ai",
+    NEW_MODEL: "deepseek",
+}
 
-IGNORE_RE = re.compile(r"^\s+ignore:\s*\[")
+ZDR_LINE = "          zdr: true"
+
+
+def ignore_line(slug):
+    return '          ignore: ["%s"]' % slug
 
 
 def block_bounds(lines, model):
@@ -84,39 +88,39 @@ def rename_model(lines, dry_run):
     return lines, changed
 
 
-def apply_zdr(lines, model, dry_run):
-    """移除 ignore 清單，改為 provider.zdr: true；保留 require_parameters 等既有設定。"""
+def apply_routing(lines, model, slug, dry_run):
+    """確保模型區塊同時有 provider.zdr: true 與 provider.ignore: [slug]。"""
     start, end = block_bounds(lines, model)
     if start is None:
         print("  ! 找不到模型區塊（略過）:", model)
         return lines, False
 
     block = lines[start:end]
-    if any(re.match(r"^\s+zdr:\s*true", line) for line in block):
-        print("  = 已有 zdr 設定（略過）:", model)
+    has_zdr = any(re.match(r"^\s+zdr:\s*true", line) for line in block)
+    has_ignore = any(slug in (line or "") for line in block if re.match(r"^\s+ignore:", line))
+
+    missing = []
+    if not has_zdr:
+        missing.append(ZDR_LINE)
+    if not has_ignore:
+        missing.append(ignore_line(slug))
+
+    if not missing:
+        print("  = 已有 zdr + ignore（略過）:", model)
         return lines, False
 
-    ignore_idx = [i for i in range(start, end) if IGNORE_RE.match(lines[i])]
-    if ignore_idx:
-        first = ignore_idx[0]
-        for idx in reversed(ignore_idx):
-            if dry_run:
-                print("  - 移除: %s" % lines[idx].strip())
-            del lines[idx]
-            if idx < first:
-                first -= 1
-        if dry_run:
-            print("  + 插入: zdr: true")
-        lines.insert(first, "          zdr: true")
-        return lines, True
-
-    # 沒有 ignore 但有 provider 區塊：直接補 zdr
+    # 既有 provider 區塊：接在 provider: 下一行依序補齊
+    provider_pos = None
     for idx in range(start, end):
         if lines[idx].strip() == "provider:":
+            provider_pos = idx
+            break
+    if provider_pos is not None:
+        for offset, line in enumerate(missing):
             if dry_run:
-                print("  + 插入(provider 內): zdr: true")
-            lines.insert(idx + 1, "          zdr: true")
-            return lines, True
+                print("  + 插入(provider 內): %s" % line.strip())
+            lines.insert(provider_pos + 1 + offset, line)
+        return lines, True
 
     # 完全沒有 provider 區塊：接在 api_key 行之後補上 extra_body
     insert_at = None
@@ -127,7 +131,7 @@ def apply_zdr(lines, model, dry_run):
         print("  ! 找不到 api_key 行（略過）:", model)
         return lines, False
 
-    new_lines = ["      extra_body:", "        provider:", "          zdr: true"]
+    new_lines = ["      extra_body:", "        provider:"] + missing
     if dry_run:
         for line in new_lines:
             print("  + 插入: %s" % line.strip())
@@ -167,9 +171,9 @@ def main() -> int:
     lines, rename_changed = rename_model(lines, dry_run)
 
     changed_any = comment_changed or rename_changed
-    for model in ZDR_MODELS:
-        print("\n=== %s ===" % model)
-        lines, changed = apply_zdr(lines, model, dry_run)
+    for model, slug in ROUTING.items():
+        print("\n=== %s（ignore: %s）===" % (model, slug))
+        lines, changed = apply_routing(lines, model, slug, dry_run)
         changed_any = changed_any or changed
 
     if not changed_any:

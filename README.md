@@ -12,10 +12,10 @@ ai中轉站
 目前已登錄的具名模型（2026-12-15 更新，共 6 筆，無通配條目）：
 
 - `z-ai/glm-5.3`：純文字模型，**不支援圖片輸入**（直連 OpenRouter 亦回 `No endpoints found that support image input`）。
-- `z-ai/glm-5.3-flash`：以 `provider.zdr: true` 限制僅走零資料留存節點，原廠 Z.AI 節點因保留政策自然被排除；支援圖片輸入。
-- `z-ai/glm-5.4`：以 `provider.zdr: true` 限制僅走零資料留存節點，並保留 `require_parameters: true` 以維持 Function Calling（2026-12-03 由 glm-5.2 升級取代）；支援圖片輸入。
+- `z-ai/glm-5.3-flash`：以 `provider.zdr: true` ＋ `provider.ignore: ["z-ai"]` 雙重限制僅走第三方零資料留存節點；支援圖片輸入。
+- `z-ai/glm-5.4`：以 `provider.zdr: true` ＋ `provider.ignore: ["z-ai"]` 雙重限制僅走第三方零資料留存節點，並保留 `require_parameters: true` 以維持 Function Calling（2026-12-03 由 glm-5.2 升級取代）；支援圖片輸入。
 - `baai/bge-m3`：embedding 模型，供 `mem0.shutokou.cc` 使用。
-- `deepseek/deepseek-v4.1-flash-1214`：以 `provider.zdr: true` 限制僅走零資料留存節點（原廠 DeepSeek 節點自然被排除），2026-11-10 起放行給 JR、Shor、KZ、YU、River；2026-12-15 由 `deepseek-v4.1-flash-1017` 更名而來（OpenRouter 已無 1017 之外的 1217 slug，1214 為最新日期版）；純文字模型。
+- `deepseek/deepseek-v4.1-flash-1214`：以 `provider.zdr: true` ＋ `provider.ignore: ["deepseek"]` 雙重限制僅走第三方零資料留存節點，2026-11-10 起放行給 JR、Shor、KZ、YU、River；2026-12-15 由 `deepseek-v4.1-flash-1017` 更名而來（OpenRouter 已無 1017 之外的 1217 slug，1214 為最新日期版）；純文字模型。
 - `anthropic/claude-sonnet-5.5`：具名登錄供管理 UI 顯示，走 OpenRouter 最優路由（2026-12-03 由 claude-sonnet-4.6 升級）；支援圖片輸入。
 
 ## Cline 用戶端的模型清單與圖片能力
@@ -83,8 +83,8 @@ python patch_cline_vision_flag.py             # 寫入 dist/extension.js，自�
 
 OpenRouter 的 `provider` 區塊只認 **provider slug**（`z-ai`、`deepseek`、`wafer`…）或偏好參數，不是模型作者名稱，也不是節點顯示名稱。LiteLLM 需寫在 `litellm_params.extra_body.provider` 才會原樣透傳：
 
-- **2026-12-15 起改用 ZDR 限制路由**：`zdr: true` 只放行零資料留存（Zero Data Retention）節點，原廠 DeepSeek／Z.AI 節點因保留政策自然被排除，不必再逐版維護 `ignore` slug 清單。目前 `z-ai/glm-5.3`、`z-ai/glm-5.3-flash`、`z-ai/glm-5.4`、`deepseek/deepseek-v4.1-flash-1214` 均設 `zdr: true`（glm 兩版保留 `require_parameters: true` 維持工具呼叫）。欄位定義見 https://openrouter.ai/docs/guides/routing/provider-selection#zero-data-retention-enforcement。
-- 2026-12-15 實測（generation id 回查 `provider_name`）：`glm-5.3 → InferenceNet`、`glm-5.3-flash → Relace`、`glm-5.4 → Modal`、`deepseek-1214 → Inferact vLLM`，全部為第三方節點，無原廠落點。
+- **2026-12-15 起改用「ZDR ＋ ignore」雙重保險**：`zdr: true` 只放行零資料留存（Zero Data Retention）節點，加上 `ignore: ["z-ai"]`／`ignore: ["deepseek"]` 明確排除原廠 slug，兩道限制並存。目前 `z-ai/glm-5.3`、`z-ai/glm-5.3-flash`、`z-ai/glm-5.4`、`deepseek/deepseek-v4.1-flash-1214` 均設 `zdr: true` ＋ `ignore`（glm 兩版保留 `require_parameters: true` 維持工具呼叫）。欄位定義見 https://openrouter.ai/docs/guides/routing/provider-selection#zero-data-retention-enforcement。
+- 2026-12-15 實測（`/v1/chat/completions` 回應的 `provider` 欄位）：`glm-5.3 → Wafer`、`glm-5.3-flash → InferenceNet`、`glm-5.4 → Inferact vLLM`、`deepseek-1214 → Inferact vLLM`，全部為第三方節點，無原廠落點。
 - 其他慣例：只想用原廠用 `order: ["z-ai"]` + `require_parameters: true`；只想排除特定節點用 `ignore: ["slug"]`；`allow_fallbacks` 未設定時預設 `true`。
 
 調整路由可直接用腳本改檔（會自動備份成 `config.yaml.bak.<時間戳>`）：
