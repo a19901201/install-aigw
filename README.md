@@ -9,7 +9,7 @@ ai中轉站
 - **未登錄的模型直接拒絕**。呼叫不在 `model_list` 的模型會回 `Invalid model name passed in model=… Call /v1/models to view available models for your key.`，需先在 `config.yaml` 登錄並執行 `update_config.sh`。
 - **UI 下拉選單無法手動輸入自訂模型名**。這是 LiteLLM 前端 `MultiSelect` 元件的設計：`allowCustomValues` 預設為 `false`，只有少數欄位（例如 pass through routes）開啟該選項。Models 欄位未開啟，因此輸入框僅供搜尋既有選項。若要新增可選模型，請改用 `config.yaml` 登錄後重啟服務。
 
-目前已登錄的具名模型（2026-12-15 更新，共 7 筆，無通配條目）：
+目前已登錄的具名模型（2026-12-16 更新，共 8 筆，無通配條目）：
 
 - `z-ai/glm-5.3`：純文字模型，**不支援圖片輸入**（直連 OpenRouter 亦回 `No endpoints found that support image input`）。
 - `z-ai/glm-5.3-flash`：以 `provider.zdr: true` ＋ `provider.ignore: ["z-ai"]` 雙重限制僅走第三方零資料留存節點；支援圖片輸入。
@@ -18,8 +18,9 @@ ai中轉站
 - `deepseek/deepseek-v4.1-flash-1214`：以 `provider.zdr: true` ＋ `provider.ignore: ["deepseek"]` 雙重限制僅走第三方零資料留存節點，2026-11-10 起放行給 JR、Shor、KZ、YU、River；2026-12-15 由 `deepseek-v4.1-flash-1017` 更名而來（OpenRouter 已無 1217 slug，1214 為最新日期版）；純文字模型。
 - `deepseek/deepseek-v4.1-flash-1017`：**1214 的備用部署**（2026-12-15 新增），同 `zdr: true` ＋ `ignore: ["deepseek"]`；僅由 `router_settings.fallbacks` 在 1214 失敗時觸發，未列入任何金鑰白名單。
 - `anthropic/claude-sonnet-5.5`：具名登錄供管理 UI 顯示，走 OpenRouter 最優路由（2026-12-03 由 claude-sonnet-4.6 升級）；支援圖片輸入。
+- `chatgpt/gpt-6.3-astra`：2026-12-16 新增，ChatGPT Pro 200 訂閱經 LiteLLM 原生 `chatgpt/` 提供者（Codex OAuth，單一帳號）。`litellm_params.chatgpt_auth_file` 指向 `/app/data/chatgpt-auth/acct1.json`；單價採 API 牌價 2 折估算（見下方「訂閱模型計價」），會計入成員每日額度；`model_info` 設 `mode: responses`、`supports_vision: true`、`max_input_tokens: 922000`、`max_output_tokens: 128000`；僅放行 JR、KZ、YU、River、Shor。
 
-上述 6 個對話模型的 `model_info` 均設 `max_input_tokens: 200000`、`max_output_tokens: 65536`（2026-12-15 以 `patch_model_tokens.py` 寫入並重啟，`/model/info` 已確認回傳；embedding 模型 `baai/bge-m3` 不適用）。
+上述 6 個 OpenRouter 對話模型的 `model_info` 均設 `max_input_tokens: 200000`、`max_output_tokens: 65536`（2026-12-15 以 `patch_model_tokens.py` 寫入並重啟，`/model/info` 已確認回傳；embedding 模型 `baai/bge-m3` 不適用）。`chatgpt/gpt-6.3-astra` 依訂閱模型本身上限為 `922000`／`128000`。
 
 ## Cline 用戶端的模型清單與圖片能力
 
@@ -74,6 +75,7 @@ python patch_cline_vision_flag.py             # 寫入 dist/extension.js，自�
 - 2026-12-15：基層額度統一為每日 10（`River` 由 20 下調至 10，`JR`、`YU` 原即 10）；`KZ` 先降為 10 後依指示回復 20；`Shor` 維持 50；`shor_pba_bot`、`mem0.shutokou.cc` 維持 10、`stk-clock` 維持 0。
 - 2026-12-15：全員白名單的 `deepseek/deepseek-v4.1-flash-1017` 換發為 `deepseek/deepseek-v4.1-flash-1214`（OpenRouter 無 1217 slug，1214 為最新日期版）；同時新增測試金鑰 `TEST`（白名單、額度、rpm 與基層相同），已於同日驗證完成後刪除。
 - 2026-12-15：JR、KZ、YU、River、Shor 白名單的 `z-ai/glm-5.4` 換為 `google/gemini-4-hydrogen`；`deepseek-1017` 不放入白名單（僅作為 1214 備用）。
+- 2026-12-16：新增 `chatgpt/gpt-6.3-astra`，放行 JR、KZ、YU、River、Shor；同日單價由 0 改為 API 牌價 2 折估算（`patch_chatgpt_pricing.py`），使每日額度對訂閱模型也生效；`update_keys.py` 另補上主密鑰取得順序（`AIGW_MASTER_KEY` → `/tmp/mk.txt` → 容器環境 `LITELLM_MASTER_KEY`）。
 
 金鑰額度同步（`update_key_quotas.py`）：
 
@@ -101,6 +103,30 @@ sudo python3 patch_openrouter_routing.py --dry-run   # 先看差異，內容含�
 sudo python3 patch_openrouter_routing.py             # 實際寫入
 docker restart litellm-proxy
 ```
+
+## ChatGPT Pro 200 訂閱串接（方案 A，2026-12-16）
+
+- 映像檔由 `1.102.0` 升級為 `1.115.0.dev2`（`ghcr.io/berriai/litellm:main-latest`）；新版才支援 `litellm_params.chatgpt_auth_file`。
+- 新版映像檔預設以 `uid=65532`（nonroot）執行，讀不到原本 600 root 的 `/app/config.yaml` 而重啟循環；`docker-compose.yml` 的 `litellm` 服務已加 `user: "0:0"`，沿用原 root 權限格局。
+- `docker-compose.yml` 新增 `./data/chatgpt-auth:/app/data/chatgpt-auth` 掛載（可讀寫，供 refresh token 回寫）。
+- OAuth 憑證檔 `acct1.json` 置於 `/opt/litellm-proxy/data/chatgpt-auth/acct1.json`（目錄 700、檔案 600 root）；本機留存於 repo 的 `chatgpt-auth/`，該目錄已列入 `.gitignore`。
+- 訂閱帳號可用型號（2026-12-16 實測 OK，經 Codex 通道）：`gpt-6.3-astra`、`gpt-6.2-astra`、`gpt-6.2-sol`、`gpt-6.1-sol`、`gpt-6.1-terra`、`gpt-6-sol`、`gpt-6-astra`、`gpt-6-luna`、`gpt-5.6-luna`。清單內 `gpt-5.4-pro`、`gpt-5.3-codex`、`gpt-5.2*`、`gpt-5.3-*`、`gpt-5.1-codex-*`、`gpt-6-rosalind`、`*-law` 會回 `not supported when using Codex with a ChatGPT account`。
+- 2026-12-16 先只開放 `chatgpt/gpt-6.3-astra`；`router_settings` 補 `allowed_fails: 3`、`cooldown_time: 60`（保留既有 fallbacks）。
+- 設定變更腳本：`add_chatgpt_model.py`、`patch_chatgpt_pricing.py`（均支援 `--dry-run`、自動備份 `config.yaml.bak.<timestamp>`）。
+
+### 訂閱模型計價（2026-12-16 起）
+
+- 訂閱用量不是免費；改用「牌價 × `DISCOUNT`」估算等值費用，讓成員每日 `max_budget` 對訂閱模型同樣生效。`DISCOUNT` 目前為 `0.2`（2 折），調整只需改 `patch_chatgpt_pricing.py` 的 `DISCOUNT` 後重跑。
+- 牌價取自 `litellm.model_cost['gpt-6.3-astra']`，實際寫入 `litellm_params` 的值：
+  - `input_cost_per_token`: `0.0000016`（牌價 8e-6）
+  - `output_cost_per_token`: `0.000008`（牌價 40e-6）
+  - `input_cost_per_token_above_272k_tokens`: `0.0000032`（牌價 16e-6）
+  - `output_cost_per_token_above_272k_tokens`: `0.000012`（牌價 60e-6）
+  - `cache_read_input_token_cost`: `0.00000008`（牌價 4e-7）
+  - `cache_creation_input_token_cost`: `0.000002`（牌價 1e-5）
+- 272k 分段規則沿用 LiteLLM／OpenAI 語意：`prompt_tokens` 超過 272000 時整筆輸入與輸出改按分段價計。
+- 驗證：實測經閘道呼叫（prompt 1633／completion 5）`spend = 0.0026528`，與 `1633 × 1.6e-6 + 5 × 8e-6` 完全相符；另以 `/model/info` 的 `model_info` 離線試算 300000／1000 → `$0.96 + $0.012`、900000／5000 → `$2.88 + $0.06`，分段價生效。以 `$10` 額度換算，150k 輸入的單次呼叫約 `$0.24`。
+- 注意：`LiteLLM_SpendLogs` 中 2026-12-16 14:15 前的 12 筆 `chatgpt/gpt-6.3-astra` 紀錄仍是 `spend = 0`（當時單價為 0，皆以主密鑰呼叫），不會回溯補計。
 
 ## 驗證工具
 

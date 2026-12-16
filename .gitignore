@@ -12,3 +12,5 @@ update_key_quotas.py
 keys_report.py
 check_glm_routing.py
 _aigw_*
+# ChatGPT Pro OAuth 授權憑證，禁止入庫
+chatgpt-auth/
