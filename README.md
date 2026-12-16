@@ -136,8 +136,10 @@ docker restart litellm-proxy
   - `z-ai/glm-5.3-flash`：input `7.4e-8`、output `2.4e-7`、cache_read `2e-8`（每百萬 `$0.074` / `$0.24`）
   - `deepseek/deepseek-v4.1-flash-1214`：input `1.5e-7`、output `6e-7`、cache_read `3e-9`（每百萬 `$0.15` / `$0.60`，註：OpenRouter 另有尖峰時段 `overrides`）
   - `deepseek/deepseek-v4.1-flash-1017`：input `4.5e-8`、output `2.5e-7`、cache_read `2.5e-9`（每百萬 `$0.045` / `$0.25`）
-  - `google/gemini-4-hydrogen`：input `1.5e-6`、output `7.5e-6`、cache_read `7.5e-8`、cache_write `8.33333333e-8`（每百萬 `$1.50` / `$7.50`）
+  - `google/gemini-4-hydrogen`：input `7.5e-7`、output `3.75e-6`、cache_read `3.75e-8`、cache_write `4.16666667e-8`（每百萬 `$0.75` / `$3.75`，為 flex 半價；主清單回傳的 `$1.50` / `$7.50` 是一般牌價）
   - `anthropic/claude-sonnet-5.5`：input `2e-6`、output `1e-5`、cache_read `1e-7`、cache_write `2.5e-6`（每百萬 `$2.00` / `$10.00`）
+- `google/gemini-4-hydrogen` 在 `config.yaml` 以 `only: ["google-ai-studio/flex"]` 鎖定 flex 通道，OpenRouter 主清單 `/api/v1/models` 只回一般牌價；腳本以 `ENDPOINT_TAG_OVERRIDES` 改抓 `/api/v1/models/{id}/endpoints`，取 `tag == "google-ai-studio/flex"` 的 `pricing`（2026-12-16 實測 `prompt 7.5e-7`、`completion 3.75e-6`）。同模型另有 `google-ai-studio`（一般價）、`google-vertex/global/priority`、`google-ai-studio/priority`（`2.7e-6` / `1.35e-5`）等端點，不可混用。
+- 2026-12-16 經閘道實測 `google/gemini-4-hydrogen`（prompt 36／reasoning 5）：回應 `usage.cost = 4.575e-5`，正好等於 `36 × 7.5e-7 + 5 × 3.75e-6`，確認實際計費即為 flex 半價。
 - 若需同步 OpenRouter 最新牌價，直接重跑 `patch_openrouter_pricing.py`（支援 `--dry-run`、自動備份）並重啟 `litellm` 容器即可。
 
 ## 驗證工具

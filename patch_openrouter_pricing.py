@@ -26,6 +26,12 @@ TARGET_MODELS = [
     ("anthropic/claude-sonnet-5.5", "anthropic/claude-sonnet-5.5"),
 ]
 
+# 部分模型在 config.yaml 已鎖定特定 provider tag（例如僅走 flex 半價通道），
+# 主清單 /api/v1/models 回傳的是一般牌價；改抓 /models/{id}/endpoints 取該 tag 實際單價。
+ENDPOINT_TAG_OVERRIDES = {
+    "google/gemini-4-hydrogen": "google-ai-studio/flex",
+}
+
 FIELD_MAP = [
     ("prompt", "input_cost_per_token"),
     ("completion", "output_cost_per_token"),
@@ -49,6 +55,21 @@ def fetch_openrouter_pricing() -> dict:
     with urllib.request.urlopen(req, timeout=30) as resp:
         payload = json.load(resp)
     return {m["id"]: m.get("pricing") or {} for m in payload.get("data", []) if "id" in m}
+
+
+def fetch_endpoint_pricing(model_id, tag):
+    url = "%s/%s/endpoints" % (OPENROUTER_MODELS_URL, model_id)
+    req = urllib.request.Request(
+        url,
+        headers={"User-Agent": "install-aigw/1.0", "Accept": "application/json"},
+    )
+    with urllib.request.urlopen(req, timeout=30) as resp:
+        payload = json.load(resp)
+    data = payload.get("data", payload) or {}
+    for ep in data.get("endpoints", []):
+        if ep.get("tag") == tag and (ep.get("pricing") or {}):
+            return ep.get("pricing")
+    return None
 
 
 def mask(line):
@@ -154,7 +175,16 @@ def main() -> int:
     any_changed = False
     for model, or_id in TARGET_MODELS:
         print("\n=== %s ===" % model)
-        pricing = by_id.get(or_id)
+        pricing = None
+        tag = ENDPOINT_TAG_OVERRIDES.get(model)
+        if tag:
+            pricing = fetch_endpoint_pricing(or_id, tag)
+            if pricing:
+                print("  採用 endpoint tag: %s" % tag)
+            else:
+                print("  ! 找不到 endpoint tag %s，改用主清單牌價" % tag)
+        if not pricing:
+            pricing = by_id.get(or_id)
         if not pricing:
             print("  ! OpenRouter 清單找不到 %s（略過）" % or_id)
             continue
