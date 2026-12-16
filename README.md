@@ -128,6 +128,18 @@ docker restart litellm-proxy
 - 驗證：實測經閘道呼叫（prompt 1633／completion 5）`spend = 0.0026528`，與 `1633 × 1.6e-6 + 5 × 8e-6` 完全相符；另以 `/model/info` 的 `model_info` 離線試算 300000／1000 → `$0.96 + $0.012`、900000／5000 → `$2.88 + $0.06`，分段價生效。以 `$10` 額度換算，150k 輸入的單次呼叫約 `$0.24`。
 - 注意：`LiteLLM_SpendLogs` 中 2026-12-16 14:15 前的 12 筆 `chatgpt/gpt-6.3-astra` 紀錄仍是 `spend = 0`（當時單價為 0，皆以主密鑰呼叫），不會回溯補計。
 
+### OpenRouter 具名模型靜態費率補齊（2026-12-16 起）
+
+- LiteLLM 內建 `model_cost` 僅收錄 `openrouter/google/gemini-4-hydrogen`，其餘 5 支 OpenRouter 對話模型（`z-ai/glm-5.3`、`z-ai/glm-5.3-flash`、`deepseek/deepseek-v4.1-flash-1214`、`deepseek/deepseek-v4.1-flash-1017`、`anthropic/claude-sonnet-5.5`）在 `/v1/model/info` 原先回傳 `None`，導致入口網顯示「未定價」。
+- 透過 `patch_openrouter_pricing.py` 從 OpenRouter 公開清單（`https://openrouter.ai/api/v1/models`）讀取 `pricing`（`prompt`、`completion`、`input_cache_read`、`input_cache_write`），寫入各模型 `litellm_params` 後重啟：
+  - `z-ai/glm-5.3`：input `6.97e-8`、output `1.4e-6`、cache_read `6.89e-8`（每百萬 `$0.0697` / `$1.40`）
+  - `z-ai/glm-5.3-flash`：input `7.4e-8`、output `2.4e-7`、cache_read `2e-8`（每百萬 `$0.074` / `$0.24`）
+  - `deepseek/deepseek-v4.1-flash-1214`：input `1.5e-7`、output `6e-7`、cache_read `3e-9`（每百萬 `$0.15` / `$0.60`，註：OpenRouter 另有尖峰時段 `overrides`）
+  - `deepseek/deepseek-v4.1-flash-1017`：input `4.5e-8`、output `2.5e-7`、cache_read `2.5e-9`（每百萬 `$0.045` / `$0.25`）
+  - `google/gemini-4-hydrogen`：input `1.5e-6`、output `7.5e-6`、cache_read `7.5e-8`、cache_write `8.33333333e-8`（每百萬 `$1.50` / `$7.50`）
+  - `anthropic/claude-sonnet-5.5`：input `2e-6`、output `1e-5`、cache_read `1e-7`、cache_write `2.5e-6`（每百萬 `$2.00` / `$10.00`）
+- 若需同步 OpenRouter 最新牌價，直接重跑 `patch_openrouter_pricing.py`（支援 `--dry-run`、自動備份）並重啟 `litellm` 容器即可。
+
 ## 驗證工具
 
 - `check_glm_routing.py`：送出極短請求，再用 generation id 向 OpenRouter 查 `provider_name`，確認實際落點與成本。金鑰一律遮罩輸出。
