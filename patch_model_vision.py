@@ -2,8 +2,10 @@
 # 為 LiteLLM config.yaml 的多模態具名模型補上 model_info.supports_vision: true。
 # 背景：Cline（VS Code 擴充）以 /model/info 回應的 model_info.supports_vision 判定圖片能力，
 #       未設定時 UI 顯示 Images: No 並禁止附圖；閘道端本身收圖正常（2026-12-14 以 64x64 PNG 實測）。
-# 範圍：只補 glm-5.3-flash 與 glm-5.4；z-ai/glm-5.3 為純文字模型（直連 OpenRouter 亦不受理圖片），
+# 範圍：補 glm-5.3-flash、gemini-4-hydrogen、deepseek-v4.1-flash-1214 與 1017；
+#       z-ai/glm-5.3 為純文字模型（直連 OpenRouter 亦不受理圖片），
 #       claude-sonnet-5.5 由 LiteLLM 內建對照表回報 true，皆不列入。
+#       2026-12-17：deepseek 1214／1017 在 OpenRouter 標示 text+image->text 且實測可收圖（回應 Red），補列。
 # 用法：
 #   sudo python3 patch_model_vision.py --dry-run   # 只預覽差異，api_key 已遮罩
 #   sudo python3 patch_model_vision.py             # 寫入，並自動備份成 config.yaml.bak.<timestamp>
@@ -14,7 +16,12 @@ import sys
 import time
 
 CONFIG = "/opt/litellm-proxy/config.yaml"
-VISION_MODELS = ("z-ai/glm-5.3-flash", "z-ai/glm-5.4")
+VISION_MODELS = (
+    "z-ai/glm-5.3-flash",
+    "google/gemini-4-hydrogen",
+    "deepseek/deepseek-v4.1-flash-1214",
+    "deepseek/deepseek-v4.1-flash-1017",
+)
 MODEL_INFO_LINE = "    model_info:"
 VISION_LINE = "      supports_vision: true"
 

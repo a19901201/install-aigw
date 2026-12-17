@@ -15,8 +15,8 @@ ai中轉站
 - `z-ai/glm-5.3-flash`：以 `provider.zdr: true` ＋ `provider.ignore: ["z-ai"]` 雙重限制僅走第三方零資料留存節點；支援圖片輸入。
 - `google/gemini-4-hydrogen`：2026-12-15 取代 `z-ai/glm-5.4`；`provider` 鎖定 `only: ["google-ai-studio/flex"]` 並設 `allow_fallbacks: false`，**不啟用 ZDR**（改走 Google AI Studio Flex 非零留存節點），不設 `ignore`／`require_parameters`；支援圖片輸入，Function Calling 已實測通過。
 - `baai/bge-m3`：embedding 模型，供 `mem0.shutokou.cc` 使用。
-- `deepseek/deepseek-v4.1-flash-1214`：以 `provider.zdr: true` ＋ `provider.ignore: ["deepseek"]` 雙重限制僅走第三方零資料留存節點，2026-11-10 起放行給 JR、Shor、KZ、YU、River；2026-12-15 由 `deepseek-v4.1-flash-1017` 更名而來（OpenRouter 已無 1217 slug，1214 為最新日期版）；純文字模型。
-- `deepseek/deepseek-v4.1-flash-1017`：**1214 的備用部署**（2026-12-15 新增），同 `zdr: true` ＋ `ignore: ["deepseek"]`；僅由 `router_settings.fallbacks` 在 1214 失敗時觸發，未列入任何金鑰白名單。
+- `deepseek/deepseek-v4.1-flash-1214`：以 `provider.zdr: true` ＋ `provider.ignore: ["deepseek"]` 雙重限制僅走第三方零資料留存節點，2026-11-10 起放行給 JR、Shor、KZ、YU、River；2026-12-15 由 `deepseek-v4.1-flash-1017` 更名而來（OpenRouter 已無 1217 slug，1214 為最新日期版）；支援圖片輸入（OpenRouter `input_modalities: ["text","image"]`，2026-12-17 經閘道實測回覆「Red」）。
+- `deepseek/deepseek-v4.1-flash-1017`：**1214 的備用部署**（2026-12-15 新增），同 `zdr: true` ＋ `ignore: ["deepseek"]`；僅由 `router_settings.fallbacks` 在 1214 失敗時觸發，未列入任何金鑰白名單；支援圖片輸入。
 - `anthropic/claude-sonnet-5.5`：具名登錄供管理 UI 顯示，走 OpenRouter 最優路由（2026-12-03 由 claude-sonnet-4.6 升級）；支援圖片輸入。
 - `chatgpt/gpt-6.3-astra`：2026-12-16 新增，ChatGPT Pro 200 訂閱經 LiteLLM 原生 `chatgpt/` 提供者（Codex OAuth，單一帳號）。`litellm_params.chatgpt_auth_file` 指向 `/app/data/chatgpt-auth/acct1.json`；單價採 API 牌價 2 折估算（見下方「訂閱模型計價」），會計入成員每日額度；`model_info` 設 `mode: responses`、`supports_vision: true`、`max_input_tokens: 922000`、`max_output_tokens: 128000`；僅放行 JR、KZ、YU、River、Shor。
 
@@ -37,7 +37,7 @@ python patch_cline_model_list.py             # 寫入 dist/extension.js，自動
 
 腳本只刪除「去掉第一段前綴後仍有同名項目」的鍵，`z-ai/glm-5.4`、`baai/bge-m3` 這類本身含斜線的正常名稱不受影響；寫入後語法檢查失敗會自動還原。擴充更新會產生新的版本目錄（`saoudrizwan.claude-dev-<版本>`），更新後需重跑一次；桌面版以「Developer: Reload Window」重新載入，code-server 則在瀏覽器分頁重新載入視窗，擴充才會重新載入。
 
-- **`Images: No`**：Cline 以 `/model/info` 回應的 `model_info.supports_vision` 判定圖片能力。LiteLLM 內建對照表只認得 `anthropic/claude-sonnet-5.5`（回 `true`）；`z-ai/glm-5.3-flash`、`google/gemini-4-hydrogen` 未設定時回 `null`，UI 便標示 No 並禁止附圖，但閘道實際收圖正常。已於 `config.yaml` 對應模型補上 `model_info.supports_vision: true` 並重啟，`/model/info` 現回 `true`，重跑腳本會因偵測到既有設定而略過：
+- **`Images: No`**：Cline 以 `/model/info` 回應的 `model_info.supports_vision` 判定圖片能力。LiteLLM 內建對照表只認得 `anthropic/claude-sonnet-5.5`（回 `true`）；`z-ai/glm-5.3-flash`、`google/gemini-4-hydrogen`、`deepseek/deepseek-v4.1-flash-1214`、`deepseek/deepseek-v4.1-flash-1017` 未設定時回 `null`，UI 便標示 No 並禁止附圖，但閘道實際收圖正常。已於 `config.yaml` 對應模型補上 `model_info.supports_vision: true` 並重啟，`/model/info` 現回 `true`，重跑腳本會因偵測到既有設定而略過：
 
 ```bash
 sudo python3 patch_model_vision.py --dry-run   # 只預覽插入區段，機密欄位已遮罩
@@ -45,7 +45,7 @@ sudo python3 patch_model_vision.py             # 寫入並自動備份 config.ya
 docker restart litellm-proxy
 ```
 
-`z-ai/glm-5.3` 為純文字模型，不列入；`anthropic/claude-sonnet-5.5` 由內建對照表回報，無須補設定。
+`z-ai/glm-5.3` 為純文字模型，不列入；`anthropic/claude-sonnet-5.5` 由內建對照表回報，無須補設定。`deepseek/deepseek-v4.1-flash-1214` 與 `1017` 於 2026-12-17 補列並補上 `supports_vision: true`。
 
 - **擴充端沒有把 `supports_vision` 帶進 UI 讀的欄位**：4.1.28 的 webview 在「Advanced」面板以 `modelInfo.supportsImages` 顯示 `Images: Yes/No`（`webview-ui/build/assets/index.js` 內為 `YBn=e=>!!e.supportsImages`，模型徽章 `fQn` 也用同一欄位），但擴充解析 `/model/info` 的 `T7t()` 只把能力寫進 `capabilities` 陣列（`qpe(r,"images",!!e.supportsImages)`），回傳物件本身沒有 `supportsImages`。因此閘道即使回 `supports_vision: true`，經下拉選單重新選取後，`planModeLiteLlmModelInfo`／`actModeLiteLlmModelInfo` 仍缺 `supportsImages`，UI 就顯示 `Images: No`。`patch_cline_vision_flag.py` 會在同一段回傳物件補上 `supportsImages`、`supportsPromptCache`、`supportsReasoning` 三個布林值：
 
@@ -54,7 +54,7 @@ python patch_cline_vision_flag.py --dry-run   # 只印出套用後片段，不�
 python patch_cline_vision_flag.py             # 寫入 dist/extension.js，自動備份並以 node --check 驗證
 ```
 
-- **`Images` 顯示的是「當前模式」選取的模型**：`planActSeparateModelsSetting` 為 `true` 時 Plan 與 Act 各自保存一份模型快照。2026-12-14 檢查 `mode` 為 `act`、`actModeLiteLlmModelId` 為 `deepseek/deepseek-v4.1-flash-1214`（當時為 1017 版，純文字），此時面板顯示 `Images: No` 屬正確結果；要看支援圖片的模型，需在該模式把模型換成 `google/gemini-4-hydrogen` 或 `z-ai/glm-5.3-flash` 後重新選取一次。
+- **`Images` 顯示的是「當前模式」選取的模型**：`planActSeparateModelsSetting` 為 `true` 時 Plan 與 Act 各自保存一份模型快照。2026-12-14 檢查 `mode` 為 `act`、`actModeLiteLlmModelId` 為 `deepseek/deepseek-v4.1-flash-1214`（當時為 1017 版，2026-12-17 前未標 `supports_vision`，閘道端回 `null`），此時面板顯示 `Images: No` 屬正確結果；要看支援圖片的模型，需在該模式把模型換成 `google/gemini-4-hydrogen` 或 `z-ai/glm-5.3-flash` 後重新選取一次。
 
 - **已選模型的資訊會快取在 `~/.cline/data/globalState.json`**：`planModeLiteLlmModelId`、`planModeLiteLlmModelInfo` 等欄位是上次選取當下的快照。若當時選到不可呼叫的 `openrouter/z-ai/glm-5.4`，即使擴充與閘道都修好，UI 仍會沿用舊快照（`supportsImages: false`）顯示 `Images: No`。修法是把 id 改回 `z-ai/glm-5.4`、`supportsImages` 設 `true`（2026-12-14 已直接修正並備份 `globalState.json.bak.<時間戳>`），或重新載入後在 UI 重新選一次模型讓它重新抓 `/model/info`。
 - `~/.cline/data/settings/models.json` 是 OpenAI Compatible 等提供者的自訂模型註冊表，欄位為 `name`、`capabilities`、`supportsVision`；該檔的 `supportsVision` 未設定時，UI 同樣視為不支援圖片。若日後改用 OpenAI Compatible 提供者，需一併補上。
@@ -63,7 +63,7 @@ python patch_cline_vision_flag.py             # 寫入 dist/extension.js，自�
 
 2026-12-14 以 64×64 PNG 對閘道與直連 OpenRouter 做對照實測：
 
-- 可正常接收圖片：`z-ai/glm-5.3-flash`、`google/gemini-4-hydrogen`、`anthropic/claude-sonnet-5.5`（此模型需先登錄，目前已在清單）。
+- 可正常接收圖片：`z-ai/glm-5.3-flash`、`google/gemini-4-hydrogen`、`anthropic/claude-sonnet-5.5`（此模型需先登錄，目前已在清單）、`deepseek/deepseek-v4.1-flash-1214`（2026-12-17 實測：64×64 純紅 PNG 經閘道回「Red」，落點 Relace）。
 - 不支援圖片：`z-ai/glm-5.3`；直連 OpenRouter 同樣失敗（51 個節點全數不支援），非閘道造成。
 - 請求的 `model` 必須照抄 `/v1/models` 的名稱，**不可加 `openrouter/` 前綴**；加了前綴會回 `Invalid model name`。
 
