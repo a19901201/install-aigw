@@ -114,6 +114,21 @@ docker restart litellm-proxy
 - 2026-12-16 先只開放 `chatgpt/gpt-6.3-astra`；`router_settings` 補 `allowed_fails: 3`、`cooldown_time: 60`（保留既有 fallbacks）。
 - 設定變更腳本：`add_chatgpt_model.py`、`patch_chatgpt_pricing.py`（均支援 `--dry-run`、自動備份 `config.yaml.bak.<timestamp>`）。
 
+### 每週額度查詢（唯讀腳本，2026-12-17 起）
+
+- 主機放置 `/opt/litellm-proxy/check_chatgpt_usage.py`（root:root、750，repo 同步保存原始檔）。查詢端點為 `GET https://chatgpt.com/backend-api/wham/usage`，帶 `Authorization: Bearer <access_token>` 與 `ChatGPT-Account-Id`，與 Codex 客戶端相同。
+- **唯讀保證（避免權杖失效）**：LiteLLM 的 `llms/chatgpt/authenticator.py` 對 `acct1.json` 沒有跨進程檔案鎖，若外部程式也拿 `refresh_token` 去換發，舊 token 會立即作廢並讓閘道被迫重新登入。因此腳本只讀 `access_token`、`account_id`、`expires_at`，**不讀取 `refresh_token`、不換發、不寫任何檔案**；refresh 的唯一角色永遠是 `litellm-proxy`。
+- 憑證過期或 API 回 `401`／`403` 時，腳本不重試、不自行 refresh，只回傳退出碼並提示先送一筆極小請求給 `chatgpt/gpt-6.3-astra` 讓閘道完成換發後再重跑。
+- 回應中的 `email`、`user_id`、`account_id` 一律不輸出。
+- 用法：
+
+```bash
+sudo python3 /opt/litellm-proxy/check_chatgpt_usage.py          # 人類可讀（台北時間）
+sudo python3 /opt/litellm-proxy/check_chatgpt_usage.py --json   # 單行 JSON，供其他程式讀取
+```
+
+- 退出碼：`0` 成功、`1` 一般錯誤、`2` 權杖已過期、`3` 未授權（401／403）、`4` 連線或解析失敗。
+- 2026-12-17 實測輸出：方案 `pro`、已用 `14%`（剩餘 `86%`）、主視窗長度 1 週、重置時間 `2026-12-23 17:56:31`（台北）、次要視窗無、`gpt-6-astra` 可用、`access_token` 到期 `2026-12-26 20:47:53`（台北）；查詢後 `acct1.json` 未被修改。
 ### 訂閱模型計價（2026-12-16 起）
 
 - 訂閱用量不是免費；改用「牌價 × `DISCOUNT`」估算等值費用，讓成員每日 `max_budget` 對訂閱模型同樣生效。`DISCOUNT` 目前為 `0.2`（2 折），調整只需改 `patch_chatgpt_pricing.py` 的 `DISCOUNT` 後重跑。
