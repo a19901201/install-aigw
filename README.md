@@ -85,6 +85,14 @@ python patch_cline_vision_flag.py             # 寫入 dist/extension.js，自�
 
 新增或修改具名模型後，執行 `update_config.sh` 重新套用並重啟服務。
 
+### 每日額度重置時間與手動清空（2026-12-18）
+
+- 每日 `max_budget` 的重置時間由 `litellm_settings` 決定：`timezone: "Asia/Taipei"` ＋ `budget_reset_time: "00:00"`，代表每天台北時間 00:00 重置，換算 UTC 為前一日 `16:00`。未設定時 LiteLLM 預設以 UTC 午夜（台北 08:00）重置。`update_config.sh` 的範本自 2026-11-25 起已含此兩行，但主機 `config.yaml` 直到 2026-12-17 16:00（台北）才實際補上並重啟容器。
+- DB `LiteLLM_VerificationToken.budget_reset_at` 以 UTC 儲存；`2026-12-18 16:00:00` 即台北 `2026-12-19 00:00`。2026-12-18 03:40（台北）查得所有成員金鑰 reset_at 皆為該值，且 00:06 的重置工作已實際清空過一次，代表每日台北午夜重置已生效。
+- 管理 UI／API 顯示的 `budget_reset_at` 是 UTC，`16:00 UTC` 等於台北隔日 00:00，勿誤判為時間設定錯誤。
+- `reset_key_spend.py`：透過管理 API `POST /key/{token}/reset_spend`（`reset_to: 0.0`）清空當日已用額度，會一併更新 spend 計數器並清除快取；可加 `--set-budget ALIAS=AMOUNT` 同時改 `max_budget`，支援 `--dry-run` 與指定別名。
+- 2026-12-18 03:40（台北）執行 `sudo python3 reset_key_spend.py --set-budget Shor=50`：全員 spend 歸零，`Shor` 的 `max_budget` 由 2000 調回每日 50（`budget_duration` 仍為 24h）。
+
 ## 路由控制（OpenRouter provider 指定）
 
 OpenRouter 的 `provider` 區塊只認 **provider slug**（`z-ai`、`deepseek`、`wafer`…）或偏好參數，不是模型作者名稱，也不是節點顯示名稱。LiteLLM 需寫在 `litellm_params.extra_body.provider` 才會原樣透傳：
