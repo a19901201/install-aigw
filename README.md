@@ -129,6 +129,7 @@ sudo python3 /opt/litellm-proxy/check_chatgpt_usage.py --json   # 單行 JSON，
 
 - 退出碼：`0` 成功、`1` 一般錯誤、`2` 權杖已過期、`3` 未授權（401／403）、`4` 連線或解析失敗。
 - 2026-12-17 實測輸出：方案 `pro`、已用 `14%`（剩餘 `86%`）、主視窗長度 1 週、重置時間 `2026-12-23 17:56:31`（台北）、次要視窗無、`gpt-6-astra` 可用、`access_token` 到期 `2026-12-26 20:47:53`（台北）；查詢後 `acct1.json` 未被修改。
+- Cline 封裝：專案 skill `.cline/skills/chatgpt-usage/SKILL.md`（名稱 `chatgpt-usage`），描述涵蓋「GPT 週額度」「ChatGPT 用量」「什麼時候重置」等說法；可在對話輸入 `/chatgpt-usage` 直接觸發，或由 Cline 依描述自動載入。SKILL.md 只寫操作流程與唯讀紅線，腳本唯一來源仍是 repo 根目錄的 `check_chatgpt_usage.py`（避免兩份漂移）。採 Skill 而非 Rule（Rule 常駐會多吃 context）或 Workflow（舊式手動流程清單，無法隨需載入與描述驅動自動觸發）。
 ### 訂閱模型計價（2026-12-16 起）
 
 - 訂閱用量不是免費；改用「牌價 × `DISCOUNT`」估算等值費用，讓成員每日 `max_budget` 對訂閱模型同樣生效。`DISCOUNT` 目前為 `0.2`（2 折），調整只需改 `patch_chatgpt_pricing.py` 的 `DISCOUNT` 後重跑。
