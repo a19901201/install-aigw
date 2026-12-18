@@ -17,7 +17,7 @@ MODELS = [
     "z-ai/glm-5.3-flash",
     "deepseek/deepseek-v4.1-flash-1214",
     "deepseek/deepseek-v4.1-flash-1017",
-    "google/gemini-4-hydrogen",
+    "google/gemini-helium",
     "anthropic/claude-sonnet-5.5",
 ]
 

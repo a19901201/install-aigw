@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # 2026-12-15 異動：
-#   1. z-ai/glm-5.4 -> google/gemini-4-hydrogen（鎖定 Google AI Studio Flex）
+#   1. z-ai/glm-5.4 -> google/gemini-helium（鎖定 Google AI Studio Flex）
 #      provider 只留 only: ["google-ai-studio/flex"] 與 allow_fallbacks: false，
 #      不設 zdr、ignore、require_parameters（走 Flex 非零留存節點，依需求關閉 ZDR）。
 #      既有 model_info（supports_vision、tokens 上限）保留。
@@ -16,8 +16,8 @@ import time
 CONFIG = "/opt/litellm-proxy/config.yaml"
 
 OLD_MODEL = "z-ai/glm-5.4"
-NEW_MODEL = "google/gemini-4-hydrogen"
-NEW_COMMENT = "  # google/gemini-4-hydrogen：鎖定 Google AI Studio Flex（google-ai-studio/flex），不啟用 ZDR"
+NEW_MODEL = "google/gemini-helium"
+NEW_COMMENT = "  # google/gemini-helium：鎖定 Google AI Studio Flex（google-ai-studio/flex），不啟用 ZDR"
 FLEX_LINES = [
     '          only: ["google-ai-studio/flex"]',
     "          allow_fallbacks: false",
@@ -185,7 +185,7 @@ def main() -> int:
         lines = fh.read().splitlines()
 
     print("模式:", "DRY-RUN（不寫檔）" if dry_run else "寫入")
-    print("\n=== 1. glm-5.4 -> gemini-4-hydrogen ===")
+    print("\n=== 1. glm-5.4 -> gemini-helium ===")
     lines, c1 = replace_glm_block(lines, dry_run)
     print("\n=== 2. deepseek 1017 備用部署 ===")
     lines, c2 = add_backup_block(lines, dry_run)

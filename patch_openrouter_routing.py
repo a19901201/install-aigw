@@ -6,7 +6,7 @@
 #   deepseek/deepseek-v4.1-flash-1214 -> provider.zdr: true + provider.ignore: ["deepseek"]
 #   deepseek/deepseek-v4.1-flash-1017 -> provider.zdr: true + provider.ignore: ["deepseek"]（1214 備用部署）
 # 第一層：zdr 只放行零資料留存節點；第二層：ignore 明確排除原廠 slug。
-# google/gemini-4-hydrogen 改鎖定 Google AI Studio Flex（不啟用 ZDR），由 migrate_gemini_flex.py 維護。
+# google/gemini-helium 改鎖定 Google AI Studio Flex（不啟用 ZDR），由 migrate_gemini_flex.py 維護。
 # 先用 --dry-run 預覽差異，正式寫入時自動備份成 config.yaml.bak.<timestamp>。
 # OpenRouter 欄位定義：
 # https://openrouter.ai/docs/guides/routing/provider-selection#zero-data-retention-enforcement

@@ -13,7 +13,7 @@ ai中轉站
 
 - `z-ai/glm-5.3`：純文字模型，**不支援圖片輸入**（直連 OpenRouter 亦回 `No endpoints found that support image input`）。
 - `z-ai/glm-5.3-flash`：以 `provider.zdr: true` ＋ `provider.ignore: ["z-ai"]` 雙重限制僅走第三方零資料留存節點；支援圖片輸入。
-- `google/gemini-4-hydrogen`：2026-12-15 取代 `z-ai/glm-5.4`；`provider` 鎖定 `only: ["google-ai-studio/flex"]` 並設 `allow_fallbacks: false`，**不啟用 ZDR**（改走 Google AI Studio Flex 非零留存節點），不設 `ignore`／`require_parameters`；支援圖片輸入，Function Calling 已實測通過。
+- `google/gemini-helium`：2026-12-15 取代 `z-ai/glm-5.4`；`provider` 鎖定 `only: ["google-ai-studio/flex"]` 並設 `allow_fallbacks: false`，**不啟用 ZDR**（改走 Google AI Studio Flex 非零留存節點），不設 `ignore`／`require_parameters`；支援圖片輸入，Function Calling 已實測通過。
 - `baai/bge-m3`：embedding 模型，供 `mem0.shutokou.cc` 使用。
 - `deepseek/deepseek-v4.1-flash-1214`：以 `provider.zdr: true` ＋ `provider.ignore: ["deepseek"]` 雙重限制僅走第三方零資料留存節點，2026-11-10 起放行給 JR、Shor、KZ、YU、River；2026-12-15 由 `deepseek-v4.1-flash-1017` 更名而來（OpenRouter 已無 1217 slug，1214 為最新日期版）；支援圖片輸入（OpenRouter `input_modalities: ["text","image"]`，2026-12-17 經閘道實測回覆「Red」）。
 - `deepseek/deepseek-v4.1-flash-1017`：**1214 的備用部署**（2026-12-15 新增），同 `zdr: true` ＋ `ignore: ["deepseek"]`；僅由 `router_settings.fallbacks` 在 1214 失敗時觸發，未列入任何金鑰白名單；支援圖片輸入。
@@ -37,7 +37,7 @@ python patch_cline_model_list.py             # 寫入 dist/extension.js，自動
 
 腳本只刪除「去掉第一段前綴後仍有同名項目」的鍵，`z-ai/glm-5.4`、`baai/bge-m3` 這類本身含斜線的正常名稱不受影響；寫入後語法檢查失敗會自動還原。錨點支援 4.1.28 與 4.1.30 兩種寫法（實際套用哪版由檔案內容自動判斷），若日後新版又改寫這段 minified 程式碼，腳本會回報「命中錨點次數 0／錨點比對失敗」，屆時需重新抓取片段更新 `VARIANTS`。擴充更新會產生新的版本目錄（`saoudrizwan.claude-dev-<版本>`），更新後需重跑一次（2026-12-17 code-server 自動升到 4.1.30-universal 後重現，即為此因）；桌面版以「Developer: Reload Window」重新載入，code-server 則在瀏覽器分頁重新載入視窗，擴充才會重新載入。
 
-- **`Images: No`**：Cline 以 `/model/info` 回應的 `model_info.supports_vision` 判定圖片能力。LiteLLM 內建對照表只認得 `anthropic/claude-sonnet-5.5`（回 `true`）；`z-ai/glm-5.3-flash`、`google/gemini-4-hydrogen`、`deepseek/deepseek-v4.1-flash-1214`、`deepseek/deepseek-v4.1-flash-1017` 未設定時回 `null`，UI 便標示 No 並禁止附圖，但閘道實際收圖正常。已於 `config.yaml` 對應模型補上 `model_info.supports_vision: true` 並重啟，`/model/info` 現回 `true`，重跑腳本會因偵測到既有設定而略過：
+- **`Images: No`**：Cline 以 `/model/info` 回應的 `model_info.supports_vision` 判定圖片能力。LiteLLM 內建對照表只認得 `anthropic/claude-sonnet-5.5`（回 `true`）；`z-ai/glm-5.3-flash`、`google/gemini-helium`、`deepseek/deepseek-v4.1-flash-1214`、`deepseek/deepseek-v4.1-flash-1017` 未設定時回 `null`，UI 便標示 No 並禁止附圖，但閘道實際收圖正常。已於 `config.yaml` 對應模型補上 `model_info.supports_vision: true` 並重啟，`/model/info` 現回 `true`，重跑腳本會因偵測到既有設定而略過：
 
 ```bash
 sudo python3 patch_model_vision.py --dry-run   # 只預覽插入區段，機密欄位已遮罩
@@ -54,7 +54,7 @@ python patch_cline_vision_flag.py --dry-run   # 只印出套用後片段，不�
 python patch_cline_vision_flag.py             # 寫入 dist/extension.js，自動備份並以 node --check 驗證
 ```
 
-- **`Images` 顯示的是「當前模式」選取的模型**：`planActSeparateModelsSetting` 為 `true` 時 Plan 與 Act 各自保存一份模型快照。2026-12-14 檢查 `mode` 為 `act`、`actModeLiteLlmModelId` 為 `deepseek/deepseek-v4.1-flash-1214`（當時為 1017 版，2026-12-17 前未標 `supports_vision`，閘道端回 `null`），此時面板顯示 `Images: No` 屬正確結果；要看支援圖片的模型，需在該模式把模型換成 `google/gemini-4-hydrogen` 或 `z-ai/glm-5.3-flash` 後重新選取一次。
+- **`Images` 顯示的是「當前模式」選取的模型**：`planActSeparateModelsSetting` 為 `true` 時 Plan 與 Act 各自保存一份模型快照。2026-12-14 檢查 `mode` 為 `act`、`actModeLiteLlmModelId` 為 `deepseek/deepseek-v4.1-flash-1214`（當時為 1017 版，2026-12-17 前未標 `supports_vision`，閘道端回 `null`），此時面板顯示 `Images: No` 屬正確結果；要看支援圖片的模型，需在該模式把模型換成 `google/gemini-helium` 或 `z-ai/glm-5.3-flash` 後重新選取一次。
 
 - **已選模型的資訊會快取在 `~/.cline/data/globalState.json`**：`planModeLiteLlmModelId`、`planModeLiteLlmModelInfo` 等欄位是上次選取當下的快照。若當時選到不可呼叫的 `openrouter/z-ai/glm-5.4`，即使擴充與閘道都修好，UI 仍會沿用舊快照（`supportsImages: false`）顯示 `Images: No`。修法是把 id 改回 `z-ai/glm-5.4`、`supportsImages` 設 `true`（2026-12-14 已直接修正並備份 `globalState.json.bak.<時間戳>`），或重新載入後在 UI 重新選一次模型讓它重新抓 `/model/info`。
 - `~/.cline/data/settings/models.json` 是 OpenAI Compatible 等提供者的自訂模型註冊表，欄位為 `name`、`capabilities`、`supportsVision`；該檔的 `supportsVision` 未設定時，UI 同樣視為不支援圖片。若日後改用 OpenAI Compatible 提供者，需一併補上。
@@ -63,7 +63,7 @@ python patch_cline_vision_flag.py             # 寫入 dist/extension.js，自�
 
 2026-12-14 以 64×64 PNG 對閘道與直連 OpenRouter 做對照實測：
 
-- 可正常接收圖片：`z-ai/glm-5.3-flash`、`google/gemini-4-hydrogen`、`anthropic/claude-sonnet-5.5`（此模型需先登錄，目前已在清單）、`deepseek/deepseek-v4.1-flash-1214`（2026-12-17 實測：64×64 純紅 PNG 經閘道回「Red」，落點 Relace）。
+- 可正常接收圖片：`z-ai/glm-5.3-flash`、`google/gemini-helium`、`anthropic/claude-sonnet-5.5`（此模型需先登錄，目前已在清單）、`deepseek/deepseek-v4.1-flash-1214`（2026-12-17 實測：64×64 純紅 PNG 經閘道回「Red」，落點 Relace）。
 - 不支援圖片：`z-ai/glm-5.3`；直連 OpenRouter 同樣失敗（51 個節點全數不支援），非閘道造成。
 - 請求的 `model` 必須照抄 `/v1/models` 的名稱，**不可加 `openrouter/` 前綴**；加了前綴會回 `Invalid model name`。
 
@@ -74,7 +74,7 @@ python patch_cline_vision_flag.py             # 寫入 dist/extension.js，自�
 - 2026-12-14：River 權限與額度比照 YU（同三模型、rpm 30、預算金額與 24h 週期以 YU 為準）；`stk-clock` 服務帳號無調用權限，`max_budget` 設為 0。
 - 2026-12-15：基層額度統一為每日 10（`River` 由 20 下調至 10，`JR`、`YU` 原即 10）；`KZ` 先降為 10 後依指示回復 20；`Shor` 維持 50；`shor_pba_bot`、`mem0.shutokou.cc` 維持 10、`stk-clock` 維持 0。
 - 2026-12-15：全員白名單的 `deepseek/deepseek-v4.1-flash-1017` 換發為 `deepseek/deepseek-v4.1-flash-1214`（OpenRouter 無 1217 slug，1214 為最新日期版）；同時新增測試金鑰 `TEST`（白名單、額度、rpm 與基層相同），已於同日驗證完成後刪除。
-- 2026-12-15：JR、KZ、YU、River、Shor 白名單的 `z-ai/glm-5.4` 換為 `google/gemini-4-hydrogen`；`deepseek-1017` 不放入白名單（僅作為 1214 備用）。
+- 2026-12-15：JR、KZ、YU、River、Shor 白名單的 `z-ai/glm-5.4` 換為 `google/gemini-helium`；`deepseek-1017` 不放入白名單（僅作為 1214 備用）。
 - 2026-12-16：新增 `chatgpt/gpt-6.3-astra`，放行 JR、KZ、YU、River、Shor；同日單價由 0 改為 API 牌價 2 折估算（`patch_chatgpt_pricing.py`），使每日額度對訂閱模型也生效；`update_keys.py` 另補上主密鑰取得順序（`AIGW_MASTER_KEY` → `/tmp/mk.txt` → 容器環境 `LITELLM_MASTER_KEY`）。
 
 金鑰額度同步（`update_key_quotas.py`）：
@@ -98,8 +98,8 @@ python patch_cline_vision_flag.py             # 寫入 dist/extension.js，自�
 OpenRouter 的 `provider` 區塊只認 **provider slug**（`z-ai`、`deepseek`、`wafer`…）或偏好參數，不是模型作者名稱，也不是節點顯示名稱。LiteLLM 需寫在 `litellm_params.extra_body.provider` 才會原樣透傳：
 
 - **2026-12-15 起改用「ZDR ＋ ignore」雙重保險**：`zdr: true` 只放行零資料留存（Zero Data Retention）節點，加上 `ignore: ["z-ai"]`／`ignore: ["deepseek"]` 明確排除原廠 slug，兩道限制並存。目前 `z-ai/glm-5.3`、`z-ai/glm-5.3-flash`、`deepseek/deepseek-v4.1-flash-1214`、`deepseek/deepseek-v4.1-flash-1017`（備用）均設 `zdr: true` ＋ `ignore`（glm-5.3 保留 `require_parameters: true` 維持工具呼叫）。欄位定義見 https://openrouter.ai/docs/guides/routing/provider-selection#zero-data-retention-enforcement。
-- **`google/gemini-4-hydrogen` 改鎖定 Google AI Studio Flex**：`only: ["google-ai-studio/flex"]` ＋ `allow_fallbacks: false`，不設 `zdr`／`ignore`／`require_parameters`；Flex 屬非零留存節點，依需求關閉 ZDR。slug 形如 `provider[/variant][/region][/tier]`，完整寫法直式對準 flex 端點。
-- 2026-12-15 實測（`/v1/chat/completions` 回應的 `provider` 欄位）：`glm-5.3 → Wafer`、`glm-5.3-flash → InferenceNet`、`deepseek-1214 → Relace`、`deepseek-1017 → Relace`、`gemini-4-hydrogen → Google AI Studio`（工具呼叫 `finish_reason=tool_calls` 通過）。
+- **`google/gemini-helium` 改鎖定 Google AI Studio Flex**：`only: ["google-ai-studio/flex"]` ＋ `allow_fallbacks: false`，不設 `zdr`／`ignore`／`require_parameters`；Flex 屬非零留存節點，依需求關閉 ZDR。slug 形如 `provider[/variant][/region][/tier]`，完整寫法直式對準 flex 端點。
+- 2026-12-15 實測（`/v1/chat/completions` 回應的 `provider` 欄位）：`glm-5.3 → Wafer`、`glm-5.3-flash → InferenceNet`、`deepseek-1214 → Relace`、`deepseek-1017 → Relace`、`gemini-helium → Google AI Studio`（工具呼叫 `finish_reason=tool_calls` 通過）。
 - **DeepSeek 備用**：`router_settings.fallbacks` 設 `deepseek/deepseek-v4.1-flash-1214 -> ["deepseek/deepseek-v4.1-flash-1017"]`，1214 失敗時由閘道自動切換到 1017 部署；1017 不出現在金鑰白名單，只能由 fallback 觸發。
 - 其他慣例：只想用原廠用 `order: ["z-ai"]` + `require_parameters: true`；只想排除特定節點用 `ignore: ["slug"]`；`allow_fallbacks` 未設定時預設 `true`。
 - glm 換 gemini 與 1017 備用的設定變更腳本為 `migrate_gemini_flex.py`（同樣支援 `--dry-run`、自動備份、原地寫入）。
@@ -154,16 +154,16 @@ sudo python3 /opt/litellm-proxy/check_chatgpt_usage.py --json   # 單行 JSON，
 
 ### OpenRouter 具名模型靜態費率補齊（2026-12-16 起）
 
-- LiteLLM 內建 `model_cost` 僅收錄 `openrouter/google/gemini-4-hydrogen`，其餘 5 支 OpenRouter 對話模型（`z-ai/glm-5.3`、`z-ai/glm-5.3-flash`、`deepseek/deepseek-v4.1-flash-1214`、`deepseek/deepseek-v4.1-flash-1017`、`anthropic/claude-sonnet-5.5`）在 `/v1/model/info` 原先回傳 `None`，導致入口網顯示「未定價」。
+- LiteLLM 內建 `model_cost` 僅收錄 `openrouter/google/gemini-helium`，其餘 5 支 OpenRouter 對話模型（`z-ai/glm-5.3`、`z-ai/glm-5.3-flash`、`deepseek/deepseek-v4.1-flash-1214`、`deepseek/deepseek-v4.1-flash-1017`、`anthropic/claude-sonnet-5.5`）在 `/v1/model/info` 原先回傳 `None`，導致入口網顯示「未定價」。
 - 透過 `patch_openrouter_pricing.py` 從 OpenRouter 公開清單（`https://openrouter.ai/api/v1/models`）讀取 `pricing`（`prompt`、`completion`、`input_cache_read`、`input_cache_write`），寫入各模型 `litellm_params` 後重啟：
   - `z-ai/glm-5.3`：input `6.97e-8`、output `1.4e-6`、cache_read `6.89e-8`（每百萬 `$0.0697` / `$1.40`）
   - `z-ai/glm-5.3-flash`：input `7.4e-8`、output `2.4e-7`、cache_read `2e-8`（每百萬 `$0.074` / `$0.24`）
   - `deepseek/deepseek-v4.1-flash-1214`：input `1.5e-7`、output `6e-7`、cache_read `3e-9`（每百萬 `$0.15` / `$0.60`，註：OpenRouter 另有尖峰時段 `overrides`）
   - `deepseek/deepseek-v4.1-flash-1017`：input `4.5e-8`、output `2.5e-7`、cache_read `2.5e-9`（每百萬 `$0.045` / `$0.25`）
-  - `google/gemini-4-hydrogen`：input `7.5e-7`、output `3.75e-6`、cache_read `3.75e-8`、cache_write `4.16666667e-8`（每百萬 `$0.75` / `$3.75`，為 flex 半價；主清單回傳的 `$1.50` / `$7.50` 是一般牌價）
+  - `google/gemini-helium`：input `7.5e-7`、output `3.75e-6`、cache_read `3.75e-8`、cache_write `4.16666667e-8`（每百萬 `$0.75` / `$3.75`，為 flex 半價；主清單回傳的 `$1.50` / `$7.50` 是一般牌價）
   - `anthropic/claude-sonnet-5.5`：input `2e-6`、output `1e-5`、cache_read `1e-7`、cache_write `2.5e-6`（每百萬 `$2.00` / `$10.00`）
-- `google/gemini-4-hydrogen` 在 `config.yaml` 以 `only: ["google-ai-studio/flex"]` 鎖定 flex 通道，OpenRouter 主清單 `/api/v1/models` 只回一般牌價；腳本以 `ENDPOINT_TAG_OVERRIDES` 改抓 `/api/v1/models/{id}/endpoints`，取 `tag == "google-ai-studio/flex"` 的 `pricing`（2026-12-16 實測 `prompt 7.5e-7`、`completion 3.75e-6`）。同模型另有 `google-ai-studio`（一般價）、`google-vertex/global/priority`、`google-ai-studio/priority`（`2.7e-6` / `1.35e-5`）等端點，不可混用。
-- 2026-12-16 經閘道實測 `google/gemini-4-hydrogen`（prompt 36／reasoning 5）：回應 `usage.cost = 4.575e-5`，正好等於 `36 × 7.5e-7 + 5 × 3.75e-6`，確認實際計費即為 flex 半價。
+- `google/gemini-helium` 在 `config.yaml` 以 `only: ["google-ai-studio/flex"]` 鎖定 flex 通道，OpenRouter 主清單 `/api/v1/models` 只回一般牌價；腳本以 `ENDPOINT_TAG_OVERRIDES` 改抓 `/api/v1/models/{id}/endpoints`，取 `tag == "google-ai-studio/flex"` 的 `pricing`（2026-12-16 實測 `prompt 7.5e-7`、`completion 3.75e-6`）。同模型另有 `google-ai-studio`（一般價）、`google-vertex/global/priority`、`google-ai-studio/priority`（`2.7e-6` / `1.35e-5`）等端點，不可混用。
+- 2026-12-16 經閘道實測 `google/gemini-helium`（prompt 36／reasoning 5）：回應 `usage.cost = 4.575e-5`，正好等於 `36 × 7.5e-7 + 5 × 3.75e-6`，確認實際計費即為 flex 半價。
 - 若需同步 OpenRouter 最新牌價，直接重跑 `patch_openrouter_pricing.py`（支援 `--dry-run`、自動備份）並重啟 `litellm` 容器即可。
 
 ## 驗證工具

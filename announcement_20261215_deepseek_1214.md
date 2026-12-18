@@ -10,7 +10,7 @@
 
 ## 模型更換與備用
 
-- `z-ai/glm-5.4` 已下線，改為 `google/gemini-4-hydrogen`（鎖定 Google AI Studio Flex、關閉 ZDR；金鑰白名單同步換發）。
+- `z-ai/glm-5.4` 已下線，改為 `google/gemini-helium`（鎖定 Google AI Studio Flex、關閉 ZDR；金鑰白名單同步換發）。
 - `deepseek/deepseek-v4.1-flash-1017` 保留為 `deepseek/deepseek-v4.1-flash-1214` 的備用，透過 `router_settings.fallbacks` 自動切換。
 
 ## 路由改為 ZDR＋ignore 雙重保險

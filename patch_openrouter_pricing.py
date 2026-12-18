@@ -3,7 +3,7 @@
 # 補齊各 OpenRouter 具名模型的靜態計價欄位到 litellm_params，使 /v1/model/info
 # 能回傳 input_cost_per_token / output_cost_per_token（供入口網與 Model Hub 顯示估算費率）。
 #   - 涵蓋：z-ai/glm-5.3、z-ai/glm-5.3-flash、deepseek/deepseek-v4.1-flash-1214、
-#     deepseek/deepseek-v4.1-flash-1017、google/gemini-4-hydrogen、anthropic/claude-sonnet-5.5
+#     deepseek/deepseek-v4.1-flash-1017、google/gemini-helium、anthropic/claude-sonnet-5.5
 #   - 略過：baai/bge-m3（已有 embedding 單價）、chatgpt/gpt-6.3-astra（已有 2 折計價）
 #   - 先 --dry-run 預覽（機密遮罩），正式執行自動備份 config.yaml.bak.<timestamp>。
 import json
@@ -22,14 +22,14 @@ TARGET_MODELS = [
     ("z-ai/glm-5.3-flash", "z-ai/glm-5.3-flash"),
     ("deepseek/deepseek-v4.1-flash-1214", "deepseek/deepseek-v4.1-flash-1214"),
     ("deepseek/deepseek-v4.1-flash-1017", "deepseek/deepseek-v4.1-flash-1017"),
-    ("google/gemini-4-hydrogen", "google/gemini-4-hydrogen"),
+    ("google/gemini-helium", "google/gemini-helium"),
     ("anthropic/claude-sonnet-5.5", "anthropic/claude-sonnet-5.5"),
 ]
 
 # 部分模型在 config.yaml 已鎖定特定 provider tag（例如僅走 flex 半價通道），
 # 主清單 /api/v1/models 回傳的是一般牌價；改抓 /models/{id}/endpoints 取該 tag 實際單價。
 ENDPOINT_TAG_OVERRIDES = {
-    "google/gemini-4-hydrogen": "google-ai-studio/flex",
+    "google/gemini-helium": "google-ai-studio/flex",
 }
 
 FIELD_MAP = [
