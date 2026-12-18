@@ -28,14 +28,14 @@ Cline 的 LiteLLM 提供者不讀 `GET /v1/models`，而是抓 `GET /v1/model/in
 
 - **同一台機器可能有多份擴充安裝**：桌面版在 `~/.vscode/extensions/saoudrizwan.claude-dev-<版本>/`，code-server 在 `%LOCALAPPDATA%/code-server/Data/extensions/saoudrizwan.claude-dev-<版本>-universal/`，Remote-SSH/WSL 在 `~/.vscode-server/extensions/`。只改桌面版那份，用瀏覽器開的 code-server 視窗完全不受影響；`patch_cline_model_list.py` 會掃描這三處並逐一處理。
 
-- **清單出現 `openrouter/…` 重複名稱**：解析 `/model/info` 時同時以 `litellm_params.model` 與 `model_name` 建立索引（原始碼片段為 `d[h]=w,p&&(d[p]={...w,id:p,name:p})`），因此 `deepseek/deepseek-v4.1-flash-1214` 與 `openrouter/deepseek/deepseek-v4.1-flash-1214` 會並列顯示。後者是閘道內部的 provider 字串，未登錄為可呼叫名稱，選它必然回 `Invalid model name`。閘道端已驗證乾淨（`/v1/models` 僅 6 筆、`LiteLLM_ProxyModelTable` 0 筆、`config.yaml` 無通配條目），重複完全來自擴充端索引機制。2026-12-14 起改在擴充端去重，不讓使用者選到不可用的 id：
+- **清單出現 `openrouter/…` 重複名稱**：解析 `/model/info` 時同時以 `litellm_params.model` 與 `model_name` 建立索引（4.1.28 原始碼片段為 `d[h]=w,p&&(d[p]={...w,id:p,name:p})`；4.1.30 起改成 `x` 版 `d[h]=x,p&&(d[p]={...x,id:p,name:p})` 並加上 `.trim()`），因此 `deepseek/deepseek-v4.1-flash-1214` 與 `openrouter/deepseek/deepseek-v4.1-flash-1214` 會並列顯示。後者是閘道內部的 provider 字串，未登錄為可呼叫名稱，選它必然回 `Invalid model name`。閘道端已驗證乾淨（`/v1/models` 僅 6 筆、`LiteLLM_ProxyModelTable` 0 筆、`config.yaml` 無通配條目），重複完全來自擴充端索引機制。2026-12-14 起改在擴充端去重，不讓使用者選到不可用的 id：
 
 ```powershell
 python patch_cline_model_list.py --dry-run   # 只印出套用後片段，不寫檔
 python patch_cline_model_list.py             # 寫入 dist/extension.js，自動備份並以 node --check 驗證
 ```
 
-腳本只刪除「去掉第一段前綴後仍有同名項目」的鍵，`z-ai/glm-5.4`、`baai/bge-m3` 這類本身含斜線的正常名稱不受影響；寫入後語法檢查失敗會自動還原。擴充更新會產生新的版本目錄（`saoudrizwan.claude-dev-<版本>`），更新後需重跑一次；桌面版以「Developer: Reload Window」重新載入，code-server 則在瀏覽器分頁重新載入視窗，擴充才會重新載入。
+腳本只刪除「去掉第一段前綴後仍有同名項目」的鍵，`z-ai/glm-5.4`、`baai/bge-m3` 這類本身含斜線的正常名稱不受影響；寫入後語法檢查失敗會自動還原。錨點支援 4.1.28 與 4.1.30 兩種寫法（實際套用哪版由檔案內容自動判斷），若日後新版又改寫這段 minified 程式碼，腳本會回報「命中錨點次數 0／錨點比對失敗」，屆時需重新抓取片段更新 `VARIANTS`。擴充更新會產生新的版本目錄（`saoudrizwan.claude-dev-<版本>`），更新後需重跑一次（2026-12-17 code-server 自動升到 4.1.30-universal 後重現，即為此因）；桌面版以「Developer: Reload Window」重新載入，code-server 則在瀏覽器分頁重新載入視窗，擴充才會重新載入。
 
 - **`Images: No`**：Cline 以 `/model/info` 回應的 `model_info.supports_vision` 判定圖片能力。LiteLLM 內建對照表只認得 `anthropic/claude-sonnet-5.5`（回 `true`）；`z-ai/glm-5.3-flash`、`google/gemini-4-hydrogen`、`deepseek/deepseek-v4.1-flash-1214`、`deepseek/deepseek-v4.1-flash-1017` 未設定時回 `null`，UI 便標示 No 並禁止附圖，但閘道實際收圖正常。已於 `config.yaml` 對應模型補上 `model_info.supports_vision: true` 並重啟，`/model/info` 現回 `true`，重跑腳本會因偵測到既有設定而略過：
 

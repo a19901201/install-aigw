@@ -8,6 +8,8 @@
 #       後者閘道未登錄，選了必定回 `Invalid model name`。
 # 作法：在組完索引後刪除「去掉第一段前綴後仍有同名項目」的鍵，只留下 model_name 版本。
 # 影響範圍：只動這一支擴充的 dist/extension.js；擴充更新會產生新版本目錄，需重跑本腳本。
+# 錨點相容性：Cline 4.1.28 為 `w` 版寫法，4.1.30 起改為 `x` 版寫法（並加上 .trim()），
+#             兩版皆支援，實際套用哪一版由檔案內容自動判斷。
 # 用法：
 #   python patch_cline_model_list.py --dry-run
 #   python patch_cline_model_list.py
@@ -21,11 +23,17 @@ import subprocess
 import sys
 import time
 
-ANCHOR = 'd[h]=w,p&&(d[p]={...w,id:p,name:p})}return d}'
-PATCHED = (
-    'd[h]=w,p&&(d[p]={...w,id:p,name:p})}'
-    'for(let k of Object.keys(d)){let q=k.indexOf("/");q>0&&d[k.slice(q+1)]&&delete d[k]}'
-    'return d}'
+DEDUP_SNIPPET = 'for(let k of Object.keys(d)){let q=k.indexOf("/");q>0&&d[k.slice(q+1)]&&delete d[k]}'
+# (錨點, 套用後片段)；錨點皆為組完索引準備 return 的原始寫法。
+VARIANTS = (
+    (
+        'd[h]=w,p&&(d[p]={...w,id:p,name:p})}return d}',
+        'd[h]=w,p&&(d[p]={...w,id:p,name:p})}' + DEDUP_SNIPPET + 'return d}',
+    ),
+    (
+        'd[h]=x,p&&(d[p]={...x,id:p,name:p})}return d}',
+        'd[h]=x,p&&(d[p]={...x,id:p,name:p})}' + DEDUP_SNIPPET + 'return d}',
+    ),
 )
 # 三種可能的安裝位置：桌面版 VS Code、code-server、Remote-SSH/WSL。
 # 只改桌面版目錄不會影響 code-server 開啟的視窗，因此全部掃描、逐一處理。
@@ -70,17 +78,23 @@ def patch_one(path, dry_run):
     with open(path, "r", encoding="utf-8", errors="surrogateescape") as fh:
         text = fh.read()
 
-    if PATCHED in text:
+    if DEDUP_SNIPPET in text:
         print("已套用去重邏輯，無須變更。")
         return True
 
-    hits = text.count(ANCHOR)
-    print("命中錨點次數:", hits)
-    if hits != 1:
+    matched = None
+    for anchor, patched in VARIANTS:
+        hits = text.count(anchor)
+        print("命中錨點次數(%s):" % anchor[:24], hits)
+        if hits == 1:
+            matched = (anchor, patched)
+    if matched is None:
         print("錨點比對失敗（擴充版本可能已改寫此段），跳過此檔。")
         return False
 
-    patched_text = text.replace(ANCHOR, PATCHED, 1)
+    anchor, patched = matched
+    patched_text = text.replace(anchor, patched, 1)
+    PATCHED = patched
     index = patched_text.find(PATCHED)
     print("\n--- 套用後片段 ---")
     print(patched_text[max(0, index - 260):index + len(PATCHED) + 60])
