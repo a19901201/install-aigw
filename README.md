@@ -9,7 +9,7 @@ ai中轉站
 - **未登錄的模型直接拒絕**。呼叫不在 `model_list` 的模型會回 `Invalid model name passed in model=… Call /v1/models to view available models for your key.`，需先在 `config.yaml` 登錄並執行 `update_config.sh`。
 - **UI 下拉選單無法手動輸入自訂模型名**。這是 LiteLLM 前端 `MultiSelect` 元件的設計：`allowCustomValues` 預設為 `false`，只有少數欄位（例如 pass through routes）開啟該選項。Models 欄位未開啟，因此輸入框僅供搜尋既有選項。若要新增可選模型，請改用 `config.yaml` 登錄後重啟服務。
 
-目前已登錄的具名模型（2026-12-16 更新，共 8 筆，無通配條目）：
+目前已登錄的具名模型（2026-12-23 更新，共 9 筆，無通配條目）：
 
 - `z-ai/glm-5.3`：純文字模型，**不支援圖片輸入**（直連 OpenRouter 亦回 `No endpoints found that support image input`）。
 - `z-ai/glm-5.3-flash`：以 `provider.zdr: true` ＋ `provider.ignore: ["z-ai"]` 雙重限制僅走第三方零資料留存節點；支援圖片輸入。
@@ -19,8 +19,9 @@ ai中轉站
 - `deepseek/deepseek-v4.1-flash-1017`：**1214 的備用部署**（2026-12-15 新增），同 `zdr: true` ＋ `ignore: ["deepseek"]`；僅由 `router_settings.fallbacks` 在 1214 失敗時觸發，未列入任何金鑰白名單；支援圖片輸入。
 - `anthropic/claude-sonnet-5.5`：具名登錄供管理 UI 顯示，走 OpenRouter 最優路由（2026-12-03 由 claude-sonnet-4.6 升級）；支援圖片輸入。
 - `chatgpt/gpt-6.3-astra`：2026-12-16 新增，ChatGPT Pro 200 訂閱經 LiteLLM 原生 `chatgpt/` 提供者（Codex OAuth，單一帳號）。`litellm_params.chatgpt_auth_file` 指向 `/app/data/chatgpt-auth/acct1.json`；單價採 API 牌價 2 折估算（見下方「訂閱模型計價」），會計入成員每日額度；`model_info` 設 `mode: responses`、`supports_vision: true`、`max_input_tokens: 922000`、`max_output_tokens: 128000`；僅放行 JR、KZ、YU、River、Shor。
+- `openai/gpt-6.3-astra`：2026-12-23 新增，OpenAI 官方 API 直連（與訂閱版 `chatgpt/gpt-6.3-astra` **獨立並存，不設 fallback**）。`litellm_params.api_key` 由 `add_openai_model.py` 自 `/opt/litellm-proxy/.openai_key`（權限 600 root）讀入；單價採 API 牌價 100% 實扣；`model_info` 同設 `mode: responses`、`supports_vision: true`、`max_input_tokens: 922000`、`max_output_tokens: 128000`；僅放行 JR、Shor。
 
-上述 6 個 OpenRouter 對話模型的 `model_info` 均設 `max_input_tokens: 200000`、`max_output_tokens: 65536`（2026-12-15 以 `patch_model_tokens.py` 寫入並重啟，`/model/info` 已確認回傳；embedding 模型 `baai/bge-m3` 不適用）。`chatgpt/gpt-6.3-astra` 依訂閱模型本身上限為 `922000`／`128000`。
+上述 6 個 OpenRouter 對話模型的 `model_info` 均設 `max_input_tokens: 200000`、`max_output_tokens: 65536`（2026-12-15 以 `patch_model_tokens.py` 寫入並重啟，`/model/info` 已確認回傳；embedding 模型 `baai/bge-m3` 不適用）。`chatgpt/gpt-6.3-astra` 與 `openai/gpt-6.3-astra` 上限皆為 `922000`／`128000`。
 
 ## Cline 用戶端的模型清單與圖片能力
 
@@ -76,6 +77,7 @@ python patch_cline_vision_flag.py             # 寫入 dist/extension.js，自�
 - 2026-12-15：全員白名單的 `deepseek/deepseek-v4.1-flash-1017` 換發為 `deepseek/deepseek-v4.1-flash-1214`（OpenRouter 無 1217 slug，1214 為最新日期版）；同時新增測試金鑰 `TEST`（白名單、額度、rpm 與基層相同），已於同日驗證完成後刪除。
 - 2026-12-15：JR、KZ、YU、River、Shor 白名單的 `z-ai/glm-5.4` 換為 `google/gemini-helium`；`deepseek-1017` 不放入白名單（僅作為 1214 備用）。
 - 2026-12-16：新增 `chatgpt/gpt-6.3-astra`，放行 JR、KZ、YU、River、Shor；同日單價由 0 改為 API 牌價 2 折估算（`patch_chatgpt_pricing.py`），使每日額度對訂閱模型也生效；`update_keys.py` 另補上主密鑰取得順序（`AIGW_MASTER_KEY` → `/tmp/mk.txt` → 容器環境 `LITELLM_MASTER_KEY`）。
+- 2026-12-23：新增 `openai/gpt-6.3-astra`（OpenAI 官方 API 直連，讀取 `/opt/litellm-proxy/.openai_key`，100% 牌價計費，無 fallback），僅放行 JR、Shor；腳本為 `add_openai_model.py`。
 
 金鑰額度同步（`update_key_quotas.py`）：
 
