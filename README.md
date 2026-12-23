@@ -168,6 +168,22 @@ sudo python3 /opt/litellm-proxy/check_chatgpt_usage.py --json   # 單行 JSON，
 - 2026-12-16 經閘道實測 `google/gemini-helium`（prompt 36／reasoning 5）：回應 `usage.cost = 4.575e-5`，正好等於 `36 × 7.5e-7 + 5 × 3.75e-6`，確認實際計費即為 flex 半價。
 - 若需同步 OpenRouter 最新牌價，直接重跑 `patch_openrouter_pricing.py`（支援 `--dry-run`、自動備份）並重啟 `litellm` 容器即可。
 
+## OpenAI API 本月用量查詢（唯讀腳本，2026-12-23 起）
+
+- 主機放置 `/opt/litellm-proxy/check_openai_usage.py`（root:root、750，repo 同步保存原始檔），查詢 `openai/gpt-6.3-astra` 本月用量。資料來源為 LiteLLM 資料庫 `LiteLLM_SpendLogs`（`docker exec litellm-db psql`，只執行 SELECT，不寫入），以台北時間月初切分；計價取 `config.yaml` 的 100% OpenAI 牌價，與 OpenAI 計費同公式。
+- **不使用 OpenAI 官方帳單 API**：`GET https://api.openai.com/v1/organization/costs` 需 Admin key（`sk-admin-…`、scope `api.usage.read`）；目前 `/opt/litellm-proxy/.openai_key` 為 `sk-proj-` 專案金鑰，實測回 `403 missing scopes: api.usage.read`，故改由閘道 DB 統計。
+- 本月上限為自訂值，優先序：`--limit <USD>` > 環境變數 `OPENAI_MONTHLY_BUDGET` > 設定檔 `/opt/litellm-proxy/.openai_monthly_budget`；三者皆無時只顯示金額、不顯示百分比（目前未設上限）。
+
+```bash
+sudo python3 /opt/litellm-proxy/check_openai_usage.py                 # 人類可讀（台北時間）
+sudo python3 /opt/litellm-proxy/check_openai_usage.py --json          # 單行 JSON
+sudo python3 /opt/litellm-proxy/check_openai_usage.py --set-limit 200 # 寫入上限設定檔（off 可清除）
+sudo python3 /opt/litellm-proxy/check_openai_usage.py --limit 200     # 本次臨時指定上限，不寫檔
+```
+
+- 輸出包含：查詢時間、統計區間、本月已用金額與呼叫數／tokens、今日已用、本月上限與已達百分比（有設定時）、已過天數與月底推估金額、最後一次呼叫時間。
+- 退出碼：`0` 成功、`1` 一般錯誤、`4` 資料庫或連線失敗。
+
 ## 驗證工具
 
 - `check_glm_routing.py`：送出極短請求，再用 generation id 向 OpenRouter 查 `provider_name`，確認實際落點與成本。金鑰一律遮罩輸出。
