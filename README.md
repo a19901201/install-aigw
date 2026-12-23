@@ -124,22 +124,27 @@ docker restart litellm-proxy
 - 2026-12-16 先只開放 `chatgpt/gpt-6.3-astra`；`router_settings` 補 `allowed_fails: 3`、`cooldown_time: 60`（保留既有 fallbacks）。
 - 設定變更腳本：`add_chatgpt_model.py`、`patch_chatgpt_pricing.py`（均支援 `--dry-run`、自動備份 `config.yaml.bak.<timestamp>`）。
 
-### 每週額度查詢（唯讀腳本，2026-12-17 起）
+### 用量查詢（唯讀腳本，2026-12-17 起；2026-12-23 合併）
 
-- 主機放置 `/opt/litellm-proxy/check_chatgpt_usage.py`（root:root、750，repo 同步保存原始檔）。查詢端點為 `GET https://chatgpt.com/backend-api/wham/usage`，帶 `Authorization: Bearer <access_token>` 與 `ChatGPT-Account-Id`，與 Codex 客戶端相同。
+- 單一腳本 `/opt/litellm-proxy/usage_openai.py`（root:root、750，repo 同步保存 `usage_openai.py`）同時處理兩個來源，取代原 `check_chatgpt_usage.py` 與 `check_openai_usage.py`（兩者已移除）：
+  - `chatgpt`：訂閱型 `chatgpt/gpt-6.3-astra` 每週額度（2026-12-17 起）。查詢端點為 `GET https://chatgpt.com/backend-api/wham/usage`，帶 `Authorization: Bearer <access_token>` 與 `ChatGPT-Account-Id`，與 Codex 客戶端相同。
+  - `api`：API 型 `openai/gpt-6.3-astra` 本月用量與上限百分比（2026-12-23 起）。來源 LiteLLM DB `LiteLLM_SpendLogs`（`docker exec litellm-db psql`，僅 SELECT），台北時間月初切分，100% 牌價。
+  - 不帶範圍參數時為 `all`（兩者都查）。
 - **唯讀保證（避免權杖失效）**：LiteLLM 的 `llms/chatgpt/authenticator.py` 對 `acct1.json` 沒有跨進程檔案鎖，若外部程式也拿 `refresh_token` 去換發，舊 token 會立即作廢並讓閘道被迫重新登入。因此腳本只讀 `access_token`、`account_id`、`expires_at`，**不讀取 `refresh_token`、不換發、不寫任何檔案**；refresh 的唯一角色永遠是 `litellm-proxy`。
 - 憑證過期或 API 回 `401`／`403` 時，腳本不重試、不自行 refresh，只回傳退出碼並提示先送一筆極小請求給 `chatgpt/gpt-6.3-astra` 讓閘道完成換發後再重跑。
-- 回應中的 `email`、`user_id`、`account_id` 一律不輸出。
+- 回應中的 `email`、`user_id`、`account_id` 一律不輸出；`api` 段只 SELECT，不讀 `.openai_key`。
 - 用法：
 
 ```bash
-sudo python3 /opt/litellm-proxy/check_chatgpt_usage.py          # 人類可讀（台北時間）
-sudo python3 /opt/litellm-proxy/check_chatgpt_usage.py --json   # 單行 JSON，供其他程式讀取
+sudo python3 /opt/litellm-proxy/usage_openai.py                 # 兩者都查（人類可讀，台北時間）
+sudo python3 /opt/litellm-proxy/usage_openai.py chatgpt         # 只查訂閱週額度
+sudo python3 /opt/litellm-proxy/usage_openai.py api             # 只查 API 本月用量
+sudo python3 /opt/litellm-proxy/usage_openai.py all --json      # 單行 JSON（{"chatgpt":…, "api":…}）
 ```
 
-- 退出碼：`0` 成功、`1` 一般錯誤、`2` 權杖已過期、`3` 未授權（401／403）、`4` 連線或解析失敗。
+- 退出碼：`0` 成功、`1` 一般錯誤、`2` 權杖已過期（chatgpt）、`3` 未授權 401／403（chatgpt）、`4` 連線／解析／DB 失敗；`all` 模式其中一段失敗另一段仍輸出，退出碼取第一個非 0。
 - 2026-12-17 實測輸出：方案 `pro`、已用 `14%`（剩餘 `86%`）、主視窗長度 1 週、重置時間 `2026-12-23 17:56:31`（台北）、次要視窗無、`gpt-6-astra` 可用、`access_token` 到期 `2026-12-26 20:47:53`（台北）；查詢後 `acct1.json` 未被修改。
-- Cline 封裝：專案 skill `.cline/skills/chatgpt-usage/SKILL.md`（名稱 `chatgpt-usage`），描述涵蓋「GPT 週額度」「ChatGPT 用量」「什麼時候重置」等說法；可在對話輸入 `/chatgpt-usage` 直接觸發，或由 Cline 依描述自動載入。SKILL.md 只寫操作流程與唯讀紅線，腳本唯一來源仍是 repo 根目錄的 `check_chatgpt_usage.py`（避免兩份漂移）。採 Skill 而非 Rule（Rule 常駐會多吃 context）或 Workflow（舊式手動流程清單，無法隨需載入與描述驅動自動觸發）。
+- Cline 封裝：專案 skill `.cline/skills/usage-openai/SKILL.md`（名稱 `usage-openai`，合併原 `chatgpt-usage` 與 `openai-usage`），描述涵蓋「用量」「GPT 週額度」「ChatGPT 用量」「還剩多少額度」「什麼時候重置」「OpenAI 用量」「API key 本月花了多少」「OpenAI 月度上限」等說法；可在對話輸入 `/usage-openai` 直接觸發，或由 Cline 依描述自動載入。SKILL.md 只寫操作流程與唯讀紅線，腳本唯一來源仍是 repo 根目錄的 `usage_openai.py`（避免兩份漂移）。採 Skill 而非 Rule（Rule 常駐會多吃 context）或 Workflow（舊式手動流程清單，無法隨需載入與描述驅動自動觸發）。
 ### 訂閱模型計價（2026-12-16 起）
 
 - 訂閱用量不是免費；改用「牌價 × `DISCOUNT`」估算等值費用，讓成員每日 `max_budget` 對訂閱模型同樣生效。`DISCOUNT` 目前為 `0.2`（2 折），調整只需改 `patch_chatgpt_pricing.py` 的 `DISCOUNT` 後重跑。
@@ -168,17 +173,17 @@ sudo python3 /opt/litellm-proxy/check_chatgpt_usage.py --json   # 單行 JSON，
 - 2026-12-16 經閘道實測 `google/gemini-helium`（prompt 36／reasoning 5）：回應 `usage.cost = 4.575e-5`，正好等於 `36 × 7.5e-7 + 5 × 3.75e-6`，確認實際計費即為 flex 半價。
 - 若需同步 OpenRouter 最新牌價，直接重跑 `patch_openrouter_pricing.py`（支援 `--dry-run`、自動備份）並重啟 `litellm` 容器即可。
 
-## OpenAI API 本月用量查詢（唯讀腳本，2026-12-23 起）
+## OpenAI API 本月用量查詢（`usage_openai.py api`，2026-12-23 起）
 
-- 主機放置 `/opt/litellm-proxy/check_openai_usage.py`（root:root、750，repo 同步保存原始檔），查詢 `openai/gpt-6.3-astra` 本月用量。資料來源為 LiteLLM 資料庫 `LiteLLM_SpendLogs`（`docker exec litellm-db psql`，只執行 SELECT，不寫入），以台北時間月初切分；計價取 `config.yaml` 的 100% OpenAI 牌價，與 OpenAI 計費同公式。
-- **不使用 OpenAI 官方帳單 API**：`GET https://api.openai.com/v1/organization/costs` 需 Admin key（`sk-admin-…`、scope `api.usage.read`）；目前 `/opt/litellm-proxy/.openai_key` 為 `sk-proj-` 專案金鑰，實測回 `403 missing scopes: api.usage.read`，故改由閘道 DB 統計。
+- 已合併進 `usage_openai.py`（原 `check_openai_usage.py` 已移除），查詢 `openai/gpt-6.3-astra` 本月用量。
+- **不使用 OpenAI 官方帳單 API**：`GET https://api.openai.com/v1/organization/costs` 需 Admin key（`sk-admin-…`、scope `api.usage.read`）；目前 `/opt/litellm-proxy/.openai_key` 為 `sk-proj-` 專案金鑰，實測回 `403 missing scopes: api.usage.read`，故改由閘道 DB 統計（100% 牌價，與 OpenAI 計費同公式）。
 - 本月上限為自訂值，優先序：`--limit <USD>` > 環境變數 `OPENAI_MONTHLY_BUDGET` > 設定檔 `/opt/litellm-proxy/.openai_monthly_budget`；三者皆無時只顯示金額、不顯示百分比（目前未設上限）。
 
 ```bash
-sudo python3 /opt/litellm-proxy/check_openai_usage.py                 # 人類可讀（台北時間）
-sudo python3 /opt/litellm-proxy/check_openai_usage.py --json          # 單行 JSON
-sudo python3 /opt/litellm-proxy/check_openai_usage.py --set-limit 200 # 寫入上限設定檔（off 可清除）
-sudo python3 /opt/litellm-proxy/check_openai_usage.py --limit 200     # 本次臨時指定上限，不寫檔
+sudo python3 /opt/litellm-proxy/usage_openai.py api                   # 人類可讀（台北時間）
+sudo python3 /opt/litellm-proxy/usage_openai.py api --json            # 單行 JSON
+sudo python3 /opt/litellm-proxy/usage_openai.py api --set-limit 200   # 寫入上限設定檔（off 可清除）
+sudo python3 /opt/litellm-proxy/usage_openai.py api --limit 200       # 本次臨時指定上限，不寫檔
 ```
 
 - 輸出包含：查詢時間、統計區間、本月已用金額與呼叫數／tokens、今日已用、本月上限與已達百分比（有設定時）、已過天數與月底推估金額、最後一次呼叫時間。
